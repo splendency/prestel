@@ -1202,11 +1202,14 @@ final class TerminalModel: ObservableObject {
 
     func toggleFolder(_ id: UUID) {
         guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
-        Self.animateSidebar { folders[index].collapsed.toggle() }
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduce ? .easeOut(duration: 0.18) : .spring(response: 0.17, dampingFraction: 0.78)) {
+            folders[index].collapsed.toggle()
+        }
     }
 
-    /// One curve for every sidebar structure change (folder toggle, moving
-    /// tabs in or out of folders) so rows, siblings and backgrounds move together.
+    /// One curve for sidebar structure changes (moving tabs in or out of
+    /// folders) so rows, siblings and backgrounds move together.
     static func animateSidebar(_ body: () -> Void) {
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         withAnimation(reduce ? .easeOut(duration: 0.18) : .spring(response: 0.32, dampingFraction: 0.9), body)

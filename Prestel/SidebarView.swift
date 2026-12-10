@@ -260,6 +260,7 @@ private struct FolderSection: View {
                 windowID: model.id,
                 folder: group.folder,
                 isActive: group.active,
+                isOpen: open,
                 width: width,
                 isRenaming: renaming == .folder(group.folder.id),
                 onToggle: { model.toggleFolder(group.folder.id) },
@@ -286,34 +287,22 @@ private struct FolderSection: View {
                     )
                 }
             }
-            .padding(.top, open && !group.children.isEmpty ? ShellMetrics.sidebarRowSpacing : 0)
-            // Rows slide the whole way behind the folder header as the frame
-            // shrinks, on the same transaction, so their bottom edge tracks the
-            // frame's. Only the top is masked (they emerge from behind the
-            // header); nothing is clipped below.
-            .offset(y: open ? 0 : -rowsFullHeight)
+            .padding(.top, group.children.isEmpty ? 0 : ShellMetrics.sidebarRowSpacing)
+            .opacity(open ? 1 : 0)
+            // Must stay before `.frame`: it scopes the fade, so the height keeps the toggle's spring.
+            .animation(open ? nil : .easeOut(duration: 0.1), value: open)
             .frame(height: rowsHeight, alignment: .top)
-            .mask(alignment: .top) { Rectangle().frame(width: width + 80, height: 4000) }
             .allowsHitTesting(group.showsChildren)
         }
         .background {
-            // Follows the folder's animating height and fades on the same curve.
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-                .opacity(open ? 1 : 0)
+            RoundedRectangle(cornerRadius: folderCardRadius, style: .circular)
+                .fill(Color.primary.opacity(0.06))
         }
         .frame(width: width, alignment: .trailing)
     }
-
-    /// Height of the rows when open: how far they travel to hide behind the header.
-    private var rowsFullHeight: CGFloat {
-        let count = CGFloat(group.children.count)
-        guard count > 0 else { return 0 }
-        let gap = ShellMetrics.sidebarRowSpacing
-        return gap + count * ShellMetrics.sidebarRowHeight + (count - 1) * gap
-    }
-
 }
+
+private let folderCardRadius: CGFloat = 9
 
 private struct SidebarItemRow: View {
     @ObservedObject var model: TerminalModel
@@ -858,6 +847,7 @@ private struct FolderSidebarRow: View {
     let windowID: UUID
     let folder: TabFolder
     let isActive: Bool
+    let isOpen: Bool
     let width: CGFloat
     let isRenaming: Bool
     let onToggle: () -> Void
@@ -876,26 +866,35 @@ private struct FolderSidebarRow: View {
         HStack(spacing: 8) {
             SidebarTile(symbol: "folder.fill", boxable: true)
 
-            SidebarTitleLabel(
-                title: folder.name,
-                isSelected: isActive,
-                isRenaming: isRenaming,
-                onCommit: onCommitRename,
-                onCancel: onCancelRename
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, isHovered && !isRenaming ? TabCloseMetrics.side + TabCloseMetrics.trailingInset : 0)
-            .animation(.easeInOut(duration: TabCloseMetrics.fadeDuration), value: isHovered)
-
-            Spacer(minLength: 0)
+            if isRenaming {
+                SidebarTitleLabel(
+                    title: folder.name,
+                    isSelected: isActive,
+                    isRenaming: true,
+                    bold: true,
+                    onCommit: onCommitRename,
+                    onCancel: onCancelRename
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) { titleText; chevron }
+                    HStack(spacing: 4) {
+                        titleText.frame(maxWidth: .infinity, alignment: .leading)
+                        chevron
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, isHovered ? TabCloseMetrics.side : 0)
+                .animation(.easeInOut(duration: TabCloseMetrics.fadeDuration), value: isHovered)
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: ShellMetrics.sidebarRowHeight)
         .frame(width: width)
         .background {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(backgroundColor)
-                .animation(.easeInOut(duration: 0.14), value: isHovered)
+            RoundedRectangle(cornerRadius: folderCardRadius, style: .circular)
+                .fill(Color.primary.opacity(isActive ? 0.11 : 0))
                 .animation(.easeInOut(duration: 0.16), value: isActive)
         }
         .overlay {
@@ -927,10 +926,21 @@ private struct FolderSidebarRow: View {
         .accessibilityAction(named: folder.collapsed ? "Expand" : "Collapse", onToggle)
     }
 
-    private var backgroundColor: Color {
-        if isActive { return Color.primary.opacity(0.16) }
-        if isHovered { return Color.primary.opacity(0.075) }
-        return .clear
+    // Must match the rename editor's font and inset, or the title jumps when renaming starts.
+    private var titleText: some View {
+        Text(folder.name)
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, 2)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(SidebarIconStyle.color)
+            .rotationEffect(.degrees(isOpen ? 0 : -90))
+            .accessibilityHidden(true)
     }
 }
 
@@ -953,6 +963,7 @@ private struct SidebarTitleLabel: View {
     let isSelected: Bool
     let isRenaming: Bool
     var isWorking = false
+    var bold = false
     let onCommit: (String) -> Void
     let onCancel: () -> Void
 
@@ -967,7 +978,8 @@ private struct SidebarTitleLabel: View {
                 isSelected: isSelected,
                 isRenaming: isRenaming,
                 onCommit: onCommit,
-                onCancel: onCancel
+                onCancel: onCancel,
+                bold: bold
             )
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -997,6 +1009,7 @@ struct SidebarInlineName: View {
     var onCommit: (String) -> Void
     var onCancel: () -> Void
     var horizontalInset: CGFloat = 2
+    var bold = false
 
     var body: some View {
         if isRenaming {
@@ -1006,11 +1019,12 @@ struct SidebarInlineName: View {
                 isRenaming: isRenaming,
                 onCommit: onCommit,
                 onCancel: onCancel,
-                horizontalInset: horizontalInset
+                horizontalInset: horizontalInset,
+                bold: bold
             )
         } else {
             Text(text)
-                .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                .font(.system(size: 13, weight: bold ? .semibold : (isSelected ? .medium : .regular)))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -1027,6 +1041,7 @@ private struct SidebarInlineNameEditor: NSViewRepresentable {
     var onCommit: (String) -> Void
     var onCancel: () -> Void
     var horizontalInset: CGFloat = 2
+    var bold = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1060,7 +1075,7 @@ private struct SidebarInlineNameEditor: NSViewRepresentable {
         nsView: SidebarInlineNameScrollView,
         context: Context
     ) -> CGSize? {
-        let font = Self.labelFont(selected: isSelected)
+        let font = Self.labelFont(selected: isSelected, bold: bold)
         let line = ceil(nsView.nameView?.layoutManager?.defaultLineHeight(for: font) ?? font.boundingRectForFont.height)
         let width = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 80
         return CGSize(width: width, height: line)
@@ -1073,7 +1088,7 @@ private struct SidebarInlineNameEditor: NSViewRepresentable {
         }
         textView.onCommit = onCommit
         textView.onCancel = onCancel
-        textView.labelFont = Self.labelFont(selected: isSelected)
+        textView.labelFont = Self.labelFont(selected: isSelected, bold: bold)
         textView.textColor = .labelColor
         textView.insertionPointColor = .labelColor
 
@@ -1106,8 +1121,8 @@ private struct SidebarInlineNameEditor: NSViewRepresentable {
         }
     }
 
-    private static func labelFont(selected: Bool) -> NSFont {
-        NSFont.systemFont(ofSize: 13, weight: selected ? .medium : .regular)
+    private static func labelFont(selected: Bool, bold: Bool) -> NSFont {
+        NSFont.systemFont(ofSize: 13, weight: bold ? .semibold : (selected ? .medium : .regular))
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
