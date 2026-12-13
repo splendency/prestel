@@ -147,7 +147,74 @@ struct SoftIconBoxStyle {
     }
 }
 
+enum TerminalProgramAppIcon {
+    static let canvasScale: CGFloat = 1024 / 824
+
+    private static let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
+        .map { NSWorkspace.shared.icon(forFile: $0.path) }
+    // NSCache is thread-safe.
+    nonisolated(unsafe) private static let sized = NSCache<NSString, NSImage>()
+
+    /// `side` is in points. Program icons originate on a 1024-shaped canvas, so the crop
+    /// and the downsample happen together in exactly `side * scale` pixels.
+    static func image(for icon: TerminalProgramIcon, side: CGFloat, scale: CGFloat) -> NSImage? {
+        let name: String
+        let source: NSImage?
+        switch icon {
+        case .asset(let asset):
+            name = asset
+            source = NSImage(named: "ProgramIcon-" + asset)
+        case .sfSymbol:
+            guard icon == .terminal, let terminal else { return nil }
+            name = "terminal"
+            source = terminal
+        }
+        let pixels = max(1, Int((side * scale).rounded()))
+        let key = "\(name) \(pixels)" as NSString
+        if let cached = sized.object(forKey: key) { return cached }
+        var proposed = CGRect(x: 0, y: 0, width: 512, height: 512)
+        guard var bitmap = source?.cgImage(forProposedRect: &proposed, context: nil, hints: nil) else {
+            return nil
+        }
+        let canvasPixels = max(1, Int((CGFloat(pixels) * canvasScale).rounded()))
+        while bitmap.width >= canvasPixels * 2, let half = resample(bitmap, to: bitmap.width / 2) { bitmap = half }
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(
+            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .high
+        let canvasSide = CGFloat(pixels) * canvasScale
+        let canvasOrigin = (CGFloat(pixels) - canvasSide) / 2
+        context.draw(bitmap, in: CGRect(x: canvasOrigin, y: canvasOrigin, width: canvasSide, height: canvasSide))
+        guard let fitted = context.makeImage() else { return nil }
+        let image = NSImage(cgImage: fitted, size: NSSize(width: side, height: side))
+        sized.setObject(image, forKey: key)
+        return image
+    }
+
+    private static func resample(_ image: CGImage, to pixels: Int) -> CGImage? {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(
+            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
+        return context.makeImage()
+    }
+}
+
 enum TerminalProgramIconArt {
+    static func drawAppIcon(_ icon: TerminalProgramIcon, in rect: CGRect) {
+        let scale = NSGraphicsContext.current.map { abs($0.cgContext.userSpaceToDeviceSpaceTransform.a) } ?? 2
+        guard let image = TerminalProgramAppIcon.image(for: icon, side: rect.width, scale: scale) else {
+            drawBox(icon, in: rect)
+            return
+        }
+        image.draw(in: rect)
+    }
+
     /// Draws into an unflipped context only.
     static func drawBox(_ icon: TerminalProgramIcon, in rect: CGRect) {
         let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua

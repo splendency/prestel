@@ -1546,6 +1546,205 @@ struct PrestelTests {
         #expect(!row.isShowingCloseButton)
     }
 
+    @Test func splitSidebarSegmentsKeepFixedGeometryDuringHoverAndShortcutHints() async throws {
+        let previousActivitySetting = UserDefaults.standard.object(forKey: SidebarDefaults.activityView) as? Bool
+        UserDefaults.standard.set(false, forKey: SidebarDefaults.activityView)
+        defer {
+            if let previousActivitySetting {
+                UserDefaults.standard.set(previousActivitySetting, forKey: SidebarDefaults.activityView)
+            } else {
+                UserDefaults.standard.removeObject(forKey: SidebarDefaults.activityView)
+            }
+        }
+        let model = TerminalModel()
+        let leading = model.selectedID!
+        let trailing = model.newTab().id
+        model.renameTab(leading, to: "A very long leading tab name")
+        model.renameTab(trailing, to: "z")
+        model.select(leading)
+        model.split(with: trailing, on: .trailing)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 172, height: 400),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        let host = NSHostingView(rootView: SidebarView(model: model, width: 172, closeTab: { _ in }).ignoresSafeArea())
+        window.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: 172, height: 400)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        host.layoutSubtreeIfNeeded()
+        defer {
+            host.removeFromSuperview()
+            TabDragCoordinator.shared.setHoveredRow(nil)
+            model.setTabShortcutHintsVisible(false)
+        }
+
+        func hitRows(in view: NSView) -> [TabRowHitNSView] {
+            if let row = view as? TabRowHitNSView { return [row] }
+            return view.subviews.flatMap { hitRows(in: $0) }
+        }
+        func frames() throws -> (leading: CGRect, trailing: CGRect) {
+            let rows = hitRows(in: host)
+            let leadingRow = try #require(rows.first { $0.tabID == leading })
+            let trailingRow = try #require(rows.first { $0.tabID == trailing })
+            return (
+                leadingRow.convert(leadingRow.bounds, to: host),
+                trailingRow.convert(trailingRow.bounds, to: host)
+            )
+        }
+        let rowWidth = 172 - ShellMetrics.sidebarInset * 2
+        let expectedWidth = (rowWidth - ShellMetrics.sidebarRowSpacing) / 2
+        func expectStableGeometry(_ pair: (leading: CGRect, trailing: CGRect)) {
+            #expect(abs(pair.leading.width - expectedWidth) <= 0.5)
+            #expect(abs(pair.trailing.width - expectedWidth) <= 0.5)
+            #expect(abs(pair.leading.minX - ShellMetrics.sidebarInset) <= 0.5)
+            #expect(abs(pair.trailing.minX - (ShellMetrics.sidebarInset + expectedWidth + ShellMetrics.sidebarRowSpacing)) <= 0.5)
+        }
+        var pair = try frames()
+        expectStableGeometry(pair)
+
+        for hovered in [leading, trailing] {
+            TabDragCoordinator.shared.setHoveredRow(hovered)
+            try await Task.sleep(for: .milliseconds(100))
+            host.layoutSubtreeIfNeeded()
+            pair = try frames()
+            expectStableGeometry(pair)
+        }
+
+        TabDragCoordinator.shared.setHoveredRow(nil)
+        model.setTabShortcutHintsVisible(true)
+        try await Task.sleep(for: .milliseconds(100))
+        host.layoutSubtreeIfNeeded()
+        pair = try frames()
+        expectStableGeometry(pair)
+    }
+
+    @Test func splitSidebarHoverDoesNotMoveSegmentIcons() async throws {
+        let previousActivitySetting = UserDefaults.standard.object(forKey: SidebarDefaults.activityView) as? Bool
+        let previousIconStyle = UserDefaults.standard.object(forKey: SidebarDefaults.tabIconStyle) as? String
+        UserDefaults.standard.set(false, forKey: SidebarDefaults.activityView)
+        UserDefaults.standard.set(TabIconStyle.original.rawValue, forKey: SidebarDefaults.tabIconStyle)
+        defer {
+            if let previousActivitySetting {
+                UserDefaults.standard.set(previousActivitySetting, forKey: SidebarDefaults.activityView)
+            } else {
+                UserDefaults.standard.removeObject(forKey: SidebarDefaults.activityView)
+            }
+            if let previousIconStyle {
+                UserDefaults.standard.set(previousIconStyle, forKey: SidebarDefaults.tabIconStyle)
+            } else {
+                UserDefaults.standard.removeObject(forKey: SidebarDefaults.tabIconStyle)
+            }
+        }
+        let model = TerminalModel()
+        let leading = model.selectedID!
+        let trailing = model.newTab().id
+        model.renameTab(leading, to: "A very long leading tab name")
+        model.renameTab(trailing, to: "z")
+        model.select(leading)
+        model.split(with: trailing, on: .trailing)
+        let width: CGFloat = 150
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: width, height: 180),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        let host = NSHostingView(rootView: ZStack {
+            Color(nsColor: .windowBackgroundColor)
+            SidebarView(model: model, width: width, closeTab: { _ in }).ignoresSafeArea()
+        }.environment(\.colorScheme, .light))
+        host.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: width, height: 180)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        defer {
+            host.removeFromSuperview()
+            TabDragCoordinator.shared.setHoveredRow(nil)
+        }
+
+        func render() throws -> NSBitmapImageRep {
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return rep
+        }
+        func darkComponents(in rep: NSBitmapImageRep) -> [CGRect] {
+            let pixelWidth = rep.pixelsWide
+            let pixelHeight = rep.pixelsHigh
+            var dark = [Bool](repeating: false, count: pixelWidth * pixelHeight)
+            for y in 0..<pixelHeight {
+                for x in 0..<pixelWidth {
+                    guard let color = rep.colorAt(x: x, y: y) else { continue }
+                    var red: CGFloat = 0
+                    var green: CGFloat = 0
+                    var blue: CGFloat = 0
+                    var alpha: CGFloat = 0
+                    color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                    dark[y * pixelWidth + x] = alpha > 0.2 && max(red, green, blue) < 0.32
+                }
+            }
+            var visited = [Bool](repeating: false, count: dark.count)
+            var components: [(rect: CGRect, area: Int)] = []
+            for index in dark.indices where dark[index] && !visited[index] {
+                var stack = [index]
+                visited[index] = true
+                var minX = pixelWidth
+                var minY = pixelHeight
+                var maxX = 0
+                var maxY = 0
+                var area = 0
+                while let current = stack.popLast() {
+                    let x = current % pixelWidth
+                    let y = current / pixelWidth
+                    minX = min(minX, x)
+                    minY = min(minY, y)
+                    maxX = max(maxX, x)
+                    maxY = max(maxY, y)
+                    area += 1
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = x + dx
+                        let ny = y + dy
+                        guard nx >= 0, nx < pixelWidth, ny >= 0, ny < pixelHeight else { continue }
+                        let next = ny * pixelWidth + nx
+                        guard dark[next], !visited[next] else { continue }
+                        visited[next] = true
+                        stack.append(next)
+                    }
+                }
+                components.append((CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1), area))
+            }
+            let scale = CGFloat(pixelWidth) / width
+            let minimumArea = Int(160 * scale * scale)
+            return components.filter { $0.area >= minimumArea }.map(\.rect).sorted { $0.minX < $1.minX }
+        }
+        func expectSameIconPositions(_ before: NSBitmapImageRep, _ after: NSBitmapImageRep) {
+            let beforeComponents = darkComponents(in: before)
+            let afterComponents = darkComponents(in: after)
+            #expect(beforeComponents.count >= 2)
+            #expect(afterComponents.count >= 2)
+            guard beforeComponents.count >= 2, afterComponents.count >= 2 else { return }
+            for index in 0..<2 {
+                let old = beforeComponents[index]
+                let new = afterComponents[index]
+                #expect(abs(old.minX - new.minX) <= 1)
+                #expect(abs(old.minY - new.minY) <= 1)
+                #expect(abs(old.width - new.width) <= 1)
+                #expect(abs(old.height - new.height) <= 1)
+            }
+        }
+
+        let normal = try render()
+        TabDragCoordinator.shared.setHoveredRow(leading)
+        try await Task.sleep(for: .milliseconds(50))
+        expectSameIconPositions(normal, try render())
+        try await Task.sleep(for: .milliseconds(250))
+        expectSameIconPositions(normal, try render())
+    }
+
     @Test func closeButtonClickClosesAndDoesNotSelect() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 200, height: 80),

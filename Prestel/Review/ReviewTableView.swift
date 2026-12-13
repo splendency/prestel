@@ -45,8 +45,8 @@ enum ReviewFileStickyMetrics {
 }
 
 /// File header row (40pt) for the SwiftUI review file list. Mirrors the old
-/// AppKit header: disclosure chevron, basename + status subtitle, monospaced
-/// +/− counts, and a file-actions menu. Tapping anywhere but the menu toggles.
+/// AppKit header: disclosure chevron, basename + status subtitle, +/− counts,
+/// and a file-actions menu. Tapping anywhere but the menu toggles.
 struct ReviewFileHeaderRow: View {
     let file: ChangedFile
     let expanded: Bool
@@ -102,7 +102,7 @@ struct ReviewFileHeaderRow: View {
                             Text("−\(file.deletions)")
                                 .foregroundStyle(AppColors.reviewDeletion)
                         }
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 11, weight: .medium))
                         .fixedSize()
                     }
                 }
@@ -259,8 +259,8 @@ struct ReviewFileCard: View {
         // cannot reference main-actor-isolated view state.
         let visualExpanded = expanded
         let visualPaneHeight = paneHeight
-        // State-driven value now feeds the diff mask only. Header position is
-        // synchronous (visualEffect below). Same math, same numbers.
+        // State-driven value now feeds the diff's drawing cull. Header position
+        // is synchronous (visualEffect below). Same math, same numbers.
         let offset = expanded ? stickyOffset : 0
         // A stale offset from a fast fling must never cull the whole pane.
         let cull = min(ReviewFileStickyMetrics.contentCull(headerOffset: offset), max(paneHeight - 1, 0))
@@ -306,14 +306,6 @@ struct ReviewFileCard: View {
                     onFocusChange: { _ in }
                 )
                 .frame(height: paneHeight, alignment: .top)
-                // Flatten the AppKit pane first so the mask actually culls its
-                // pixels. NSViewRepresentable otherwise paints through SwiftUI
-                // clips, and the header fill is translucent.
-                .compositingGroup()
-                .mask(alignment: .top) {
-                    Rectangle()
-                        .padding(.top, cull)
-                }
             }
         }
         .animation(nil, value: stickyOffset)
@@ -353,8 +345,7 @@ struct ReviewDiffHost: NSViewRepresentable, Equatable {
     var onFocusChange: (Bool) -> Void
 
     /// Model-driven reloads flow through the observed object; scroll tracking
-    /// only updates `topCull` so the gutter can keep its left capsule rounded
-    /// at the clipped top edge without reloading the diff document.
+    /// only updates `topCull`, which drawing applies without reloading the diff document.
     static nonisolated func == (lhs: ReviewDiffHost, rhs: ReviewDiffHost) -> Bool {
         lhs.file.id == rhs.file.id && abs(lhs.topCull - rhs.topCull) < 0.01
     }
@@ -434,28 +425,16 @@ struct ReviewDiffHost: NSViewRepresentable, Equatable {
 }
 
 enum ReviewDiffMetrics {
-    static let markerSlotWidth: CGFloat = 14
-    static let changeBarWidth: CGFloat = 3
-    /// The tinted row body starts at the horizontal center of the capsule so the
-    /// capsule straddles the left edge and its rounded ends flow tangentially
-    /// into the top and bottom of each changed block.
-    static var diffFillLeading: CGFloat { changeBarWidth / 2 }
-    static var numberLeadingInset: CGFloat { changeBarWidth + 5 }
-    static let codeTextLeading: CGFloat = 4
+    static let markerSlotWidth: CGFloat = ReviewDiffLayout.markerWidth
+    static let numberLeadingInset: CGFloat = ReviewDiffLayout.numberLeadingInset
+    static let codeTextLeading: CGFloat = ReviewDiffLayout.codeLeadingInset
 
     static func isDark(_ appearance: NSAppearance) -> Bool {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
     static func lineNumberGutterWidth(for rows: [ReviewDocumentRow], font: NSFont) -> CGFloat {
-        var maxNumber = 1
-        for row in rows {
-            if case .code(let line, _, _, _, _, _) = row {
-                maxNumber = max(maxNumber, line.oldNumber ?? 1, line.newNumber ?? 1)
-            }
-        }
-        let digits = max(3, String(maxNumber).count)
-        return CGFloat(digits) * font.maximumAdvancement.width + numberLeadingInset + 8
+        ReviewDiffLayout.lineNumberGutterWidth(for: rows, font: font)
     }
 
     /// Single line-number column (GEN-51 follow-up): deletion shows the old
@@ -493,17 +472,6 @@ enum ReviewDiffMetrics {
         }
     }
 
-    /// 2pt gutter edge. Colors live in `ReviewAdditionBar` / `ReviewDeletionBar`.
-    static func changeBarColor(kind: DiffLineKind, dark: Bool) -> NSColor? {
-        switch kind {
-        case .addition:
-            return AppColors.additionBar(dark: dark)
-        case .deletion:
-            return AppColors.deletionBar(dark: dark)
-        case .context:
-            return nil
-        }
-    }
 }
 
 /// Line-relative syntax color run. Coordinates are UTF-16 offsets into the
@@ -608,8 +576,8 @@ enum ReviewHighlightMapper {
 /// Clip bounds are used as-is, including a negative origin while the list
 /// rubber-bands past the top. Intersecting with `view.bounds` first clamps that
 /// origin back to zero, and the slice then jumps while the scroll view stretches.
-/// The diff's own clip is as tall as the file (it only pans horizontally) and
-/// must not clamp the list's vertical overscroll.
+/// A clip that already covers the document height does not constrain vertical
+/// visibility and must not clamp the list's vertical overscroll.
 @MainActor
 private func clippedViewport(of view: NSView) -> NSRect {
     guard view.window != nil else { return .zero }
@@ -706,34 +674,133 @@ private final class ReviewDiffDrawingSlice: NSView {
     }
 }
 
-private final class ReviewDiffScrollView: NSScrollView {
-    var onDidScroll: (() -> Void)?
-    private var isReflecting = false
-    /// Direction of the current trackpad gesture, including its momentum tail.
-    /// Nil until the first non-zero delta.
+final class ReviewDiffPane: NSView, ReviewFocusOwning {
+    weak var coordinator: ReviewDiffCoordinating?
+    private let document = ReviewDiffDocumentView()
+    private var isUpdatingSlices = false
+    private var clipObservers: [NSObjectProtocol] = []
     private var verticalPassthrough: Bool?
-    /// `.began` usually carries a zero delta. Held until the gesture shows a
-    /// direction so the scroll view that elastically tracks it also receives began.
     private var stashedWheel: NSEvent?
     private var isForwardingWheel = false
 
-    override func reflectScrolledClipView(_ cView: NSClipView) {
-        super.reflectScrolledClipView(cView)
-        guard !isReflecting else { return }
-        isReflecting = true
-        onDidScroll?()
-        isReflecting = false
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.backgroundColor = .clear
+        layerContentsRedrawPolicy = .never
+        canDrawSubviewsIntoLayer = false
+        clipsToBounds = true
+        document.pane = self
+        addSubview(document)
     }
 
-    /// Panes scroll horizontally only. Vertical wheel, including the elastic
-    /// overscroll at the top and bottom of the file list, goes to that list's
-    /// scroll view for the whole gesture (began, changed, ended, momentum).
-    ///
-    /// A zero-delta `.began` used to hit `super`, which latches the gesture on
-    /// this horizontal scroller, and later deltas walked `nextResponder`.
-    /// AppKit's rubber band only tracks when one scroll view sees every phase;
-    /// the split gesture jumps instead of stretching.
+    isolated deinit {
+        for token in clipObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override var acceptsFirstResponder: Bool { true }
+
+    func reload(
+        rows: [ReviewDocumentRow],
+        highlights: [String: HighlightedSource],
+        showWhitespace: Bool,
+        file: ChangedFile
+    ) {
+        document.reload(rows: rows, highlights: highlights, showWhitespace: showWhitespace, file: file)
+        layoutDocument()
+    }
+
+    func setTopCull(_ cull: CGFloat) {
+        let clamped = max(0, cull)
+        guard abs(document.topCull - clamped) > 0.01 else { return }
+        document.topCull = clamped
+        document.redrawSlice()
+    }
+
+    func shutdown() {
+        coordinator = nil
+        document.reload(rows: [], highlights: [:], showWhitespace: false, file: nil)
+        document.setFrameSize(NSSize(width: 1, height: 1))
+    }
+
+    override func layout() {
+        super.layout()
+        layoutDocument()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observeEnclosingClips()
+        guard window != nil else { return }
+        layoutDocument()
+        document.redrawSlice()
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        observeEnclosingClips()
+        updateDrawingSlices()
+    }
+
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        updateDrawingSlices()
+    }
+
+    private func observeEnclosingClips() {
+        for token in clipObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
+        clipObservers.removeAll()
+        guard window != nil else { return }
+        var ancestor = superview
+        while let current = ancestor {
+            if let clip = current as? NSClipView {
+                clip.postsBoundsChangedNotifications = true
+                clipObservers.append(NotificationCenter.default.addObserver(
+                    forName: NSView.boundsDidChangeNotification,
+                    object: clip,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.updateDrawingSlices()
+                    }
+                })
+            }
+            ancestor = current.superview
+        }
+    }
+
+    private func updateDrawingSlices() {
+        guard !isUpdatingSlices else { return }
+        isUpdatingSlices = true
+        defer { isUpdatingSlices = false }
+        document.placeDrawingSlice()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutDocument()
+    }
+
+    private func layoutDocument() {
+        document.sizeToFit(width: max(bounds.width, 1))
+        updateDrawingSlices()
+    }
+
     override func scrollWheel(with event: NSEvent) {
+        routeWheel(event)
+    }
+
+    func scrollDiffWheel(_ event: NSEvent) {
+        routeWheel(event)
+    }
+
+    private func routeWheel(_ event: NSEvent) {
         if isForwardingWheel { return }
         if event.phase.contains(.mayBegin) { return }
 
@@ -783,21 +850,16 @@ private final class ReviewDiffScrollView: NSScrollView {
     }
 
     private func deliverWheel(_ event: NSEvent, vertically: Bool) {
-        if vertically {
-            guard let list = enclosingListScrollView else {
-                nextResponder?.scrollWheel(with: event)
-                return
-            }
-            isForwardingWheel = true
-            defer { isForwardingWheel = false }
-            list.scrollWheel(with: event)
+        guard vertically else { return }
+        guard let list = enclosingListScrollView else {
+            nextResponder?.scrollWheel(with: event)
             return
         }
-        super.scrollWheel(with: event)
+        isForwardingWheel = true
+        defer { isForwardingWheel = false }
+        list.scrollWheel(with: event)
     }
 
-    /// Nearest scroll view above this one: the file list.
-    /// `enclosingScrollView` on a scroll view returns itself.
     private var enclosingListScrollView: NSScrollView? {
         var ancestor = superview
         while let view = ancestor {
@@ -808,196 +870,22 @@ private final class ReviewDiffScrollView: NSScrollView {
         }
         return nil
     }
-}
 
-final class ReviewDiffPane: NSView, ReviewFocusOwning {
-    weak var coordinator: ReviewDiffCoordinating?
-    private let scrollView = ReviewDiffScrollView()
-    private let document = ReviewDiffDocumentView()
-    private let gutter = ReviewDiffGutterView()
-    private var isSyncingGutter = false
-    private var isUpdatingSlices = false
-    private var clipObservers: [NSObjectProtocol] = []
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = .clear
-        // The pane is as tall as the file. Don't rasterize that height; the
-        // drawing slices are the only views that keep a backing store.
-        layerContentsRedrawPolicy = .never
-        canDrawSubviewsIntoLayer = false
-        clipsToBounds = true
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = false
-        scrollView.hasHorizontalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.borderType = .noBorder
-        scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.usesPredominantAxisScrolling = true
-        scrollView.horizontalScrollElasticity = .allowed
-        scrollView.verticalScrollElasticity = .none
-        scrollView.allowsMagnification = false
-        scrollView.layerContentsRedrawPolicy = .never
-        scrollView.canDrawSubviewsIntoLayer = false
-        scrollView.contentView.layerContentsRedrawPolicy = .never
-        scrollView.contentView.canDrawSubviewsIntoLayer = false
-        scrollView.documentView = document
-        scrollView.onDidScroll = { [weak self] in
-            self?.syncStickyGutter()
-        }
-        gutter.document = document
-        gutter.clipsToBounds = true
-        addSubview(scrollView)
-        addSubview(gutter)
-        document.pane = self
+    var stickyGutterFrame: NSRect {
+        NSRect(x: 0, y: 0, width: document.stickyWidth, height: bounds.height)
     }
 
-    isolated deinit {
-        for token in clipObservers {
-            NotificationCenter.default.removeObserver(token)
-        }
+    var codeScrollFrame: NSRect {
+        let x = document.stickyWidth
+        return NSRect(x: x, y: 0, width: max(bounds.width - x, 0), height: bounds.height)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override var mouseDownCanMoveWindow: Bool { false }
-    override var acceptsFirstResponder: Bool { true }
-
-    func reload(
-        rows: [ReviewDocumentRow],
-        highlights: [String: HighlightedSource],
-        showWhitespace: Bool,
-        file: ChangedFile
-    ) {
-        document.reload(rows: rows, highlights: highlights, showWhitespace: showWhitespace, file: file)
-        layoutDocument()
-    }
-
-    func setTopCull(_ cull: CGFloat) {
-        let clamped = max(0, cull)
-        guard abs(document.topCull - clamped) > 0.01 else { return }
-        document.topCull = clamped
-        gutter.redrawSlice()
-    }
-
-    func shutdown() {
-        coordinator = nil
-        document.reload(rows: [], highlights: [:], showWhitespace: false, file: nil)
-        document.setFrameSize(NSSize(width: 1, height: 1))
-    }
-
-    override func layout() {
-        super.layout()
-        layoutDocument()
-    }
-
-    /// Panes can be re-attached after a panel update with a stale backing store,
-    /// which shows as a blank diff. Repaint on attach.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        observeEnclosingClips()
-        guard window != nil else { return }
-        layoutDocument()
-        document.redrawSlice()
-        gutter.redrawSlice()
-    }
-
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        observeEnclosingClips()
-        updateDrawingSlices()
-    }
-
-    override func viewWillDraw() {
-        super.viewWillDraw()
-        updateDrawingSlices()
-    }
-
-    private func observeEnclosingClips() {
-        for token in clipObservers {
-            NotificationCenter.default.removeObserver(token)
-        }
-        clipObservers.removeAll()
-        guard window != nil else { return }
-        var ancestor = superview
-        while let current = ancestor {
-            if let clip = current as? NSClipView {
-                clip.postsBoundsChangedNotifications = true
-                clipObservers.append(NotificationCenter.default.addObserver(
-                    forName: NSView.boundsDidChangeNotification,
-                    object: clip,
-                    queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated {
-                        self?.updateDrawingSlices()
-                    }
-                })
-            }
-            ancestor = current.superview
-        }
-    }
-
-    private func updateDrawingSlices() {
-        guard !isUpdatingSlices else { return }
-        isUpdatingSlices = true
-        defer { isUpdatingSlices = false }
-        document.placeDrawingSlice()
-        gutter.placeDrawingSlice()
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        layoutDocument()
-    }
-
-    private func layoutDocument() {
-        let sticky = document.stickyWidth
-        let height = max(bounds.height, 1)
-        if sticky <= 0.5 {
-            // Message-only panes (binary, mode-only, etc.) have no line numbers:
-            // hide the gutter so the message centers to the full file width,
-            // i.e. to the header, not to the code area beside an empty gutter.
-            gutter.isHidden = true
-            scrollView.frame = NSRect(x: 0, y: 0, width: max(bounds.width, 1), height: height)
-            document.sizeToFit(clipWidth: max(bounds.width, 1))
-        } else {
-            gutter.isHidden = false
-            let gutterWidth = max(sticky, 1)
-            let codeWidth = max(bounds.width - gutterWidth, 1)
-            gutter.frame = NSRect(x: 0, y: 0, width: gutterWidth, height: height)
-            scrollView.frame = NSRect(x: gutterWidth, y: 0, width: codeWidth, height: height)
-            document.sizeToFit(clipWidth: codeWidth)
-        }
-        syncStickyGutter()
-    }
-
-    func syncStickyGutter() {
-        guard !isSyncingGutter else { return }
-        isSyncingGutter = true
-        defer { isSyncingGutter = false }
-        let origin = NSPoint(x: 0, y: scrollView.documentVisibleRect.minY)
-        if gutter.bounds.origin != origin {
-            gutter.setBoundsOrigin(origin)
-        }
-        gutter.redrawSlice()
-        updateDrawingSlices()
-    }
-
-    func scrollDiffWheel(_ event: NSEvent) {
-        scrollView.scrollWheel(with: event)
-    }
-
-    var stickyGutterFrame: NSRect { gutter.frame }
-    var codeScrollFrame: NSRect { scrollView.frame }
-    var diffVisibleOrigin: NSPoint { scrollView.documentVisibleRect.origin }
-    var diffDocumentWidth: CGFloat { document.bounds.width }
+    var diffVisibleOrigin: NSPoint { .zero }
+    var diffDocumentWidth: CGFloat { document.frame.width }
+    var diffDocumentHeight: CGFloat { document.frame.height }
     var diffDrawingSliceFrame: NSRect { document.drawingSliceFrame }
 
-    func scrollDiffDocument(to origin: NSPoint) {
-        scrollView.contentView.scroll(to: origin)
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-    }
+    func scrollDiffDocument(to _: NSPoint) {}
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 {
@@ -1021,56 +909,15 @@ final class ReviewDiffPane: NSView, ReviewFocusOwning {
     }
 }
 
-private final class ReviewDiffGutterView: NSView {
-    weak var document: ReviewDiffDocumentView?
-    private let drawingSlice = ReviewDiffDrawingSlice()
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        layerContentsRedrawPolicy = .never
-        canDrawSubviewsIntoLayer = false
-        drawingSlice.render = { [weak self] rect in
-            guard let self else { return }
-            self.document?.drawGutter(in: rect, width: self.bounds.width)
-        }
-        addSubview(drawingSlice)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override var isFlipped: Bool { true }
-    override var isOpaque: Bool { false }
-    override var allowsVibrancy: Bool { false }
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    override func scrollWheel(with event: NSEvent) {
-        document?.pane?.scrollDiffWheel(event)
-    }
-
-    func placeDrawingSlice() {
-        drawingSlice.place(in: clippedViewport(of: self))
-    }
-
-    func redrawSlice() {
-        drawingSlice.needsDisplay = true
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        drawingSlice.needsDisplay = true
-    }
-}
-
 private final class ReviewDiffDocumentView: NSView {
     weak var pane: ReviewDiffPane?
     private var rows: [ReviewDocumentRow] = []
     private var highlights: [String: HighlightedSource] = [:]
     private var showWhitespace = false
     private var file: ChangedFile?
-    private let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-    private var gutterWidth: CGFloat = 44
-    private var maxCodeWidth: CGFloat = 0
-    private var isMessageOnly = false
+    private let font = ReviewDiffLayout.codeFont
+    private var layout = ReviewDiffLayout(rows: [], width: 1, showWhitespace: false)
+    private var isMessageOnly = true
     var topCull: CGFloat = 0
     private let selection = ReviewSelectionController()
     private let drawingSlice = ReviewDiffDrawingSlice()
@@ -1081,17 +928,14 @@ private final class ReviewDiffDocumentView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     var stickyWidth: CGFloat {
-        guard !isMessageOnly, gutterWidth > 0 else { return 0 }
-        return ReviewDiffMetrics.stickyWidth(gutterWidth: gutterWidth)
+        guard !isMessageOnly else { return 0 }
+        return layout.gutterWidth + layout.markerSlotWidth
     }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.backgroundColor = .clear
-        // Full content height, but no backing store of that height. `wantsLayer =
-        // false` does not opt out once an ancestor is layer-backed; refusing to
-        // redraw this layer does. The slice above draws only the visible rows.
         layerContentsRedrawPolicy = .never
         canDrawSubviewsIntoLayer = false
         drawingSlice.render = { [weak self] rect in
@@ -1113,17 +957,14 @@ private final class ReviewDiffDocumentView: NSView {
         self.highlights = highlights
         self.showWhitespace = showWhitespace
         self.file = file
-        let hasCode = rows.contains(where: { if case .code = $0 { return true }; return false })
-        isMessageOnly = !hasCode
-        gutterWidth = hasCode ? ReviewDiffMetrics.lineNumberGutterWidth(for: rows, font: font) : 0
-        maxCodeWidth = Self.maxCodeWidth(for: rows, font: font)
-        drawingSlice.needsDisplay = true
+        isMessageOnly = !rows.contains(where: { if case .code = $0 { return true }; return false })
+        sizeToFit(width: max(frame.width, 1))
     }
 
-    func sizeToFit(clipWidth: CGFloat) {
-        let width = max(clipWidth, maxCodeWidth)
-        let height = max(ReviewDocumentBuilder.contentHeight(of: rows), 1)
-        let size = NSSize(width: width, height: height)
+    func sizeToFit(width: CGFloat) {
+        let targetWidth = max(width, 1)
+        layout = ReviewDiffLayout.layout(rows: rows, width: targetWidth, showWhitespace: showWhitespace)
+        let size = NSSize(width: targetWidth, height: max(layout.height, 1))
         if frame.size != size {
             setFrameSize(size)
         }
@@ -1141,6 +982,10 @@ private final class ReviewDiffDocumentView: NSView {
         drawingSlice.needsDisplay = true
     }
 
+    override func scrollWheel(with event: NSEvent) {
+        pane?.scrollDiffWheel(event)
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         drawingSlice.needsDisplay = true
@@ -1148,88 +993,55 @@ private final class ReviewDiffDocumentView: NSView {
 
     override func draw(_: NSRect) {}
 
-    func renderRows(in dirtyRect: NSRect) {
-        var y: CGFloat = 0
-        for row in rows {
-            let height = ReviewDocumentBuilder.height(of: row)
-            let rect = NSRect(x: 0, y: y, width: bounds.width, height: height)
-            if rect.intersects(dirtyRect) {
-                draw(row: row, in: rect)
-            }
-            y += height
-        }
+    private func visibleDrawingRect(for dirtyRect: NSRect) -> NSRect? {
+        let minY = max(dirtyRect.minY, topCull)
+        guard dirtyRect.maxY > minY, dirtyRect.width > 0 else { return nil }
+        return NSRect(x: dirtyRect.minX, y: minY, width: dirtyRect.width, height: dirtyRect.maxY - minY)
     }
 
-    func drawGutter(in dirtyRect: NSRect, width: CGFloat) {
+    func renderRows(in dirtyRect: NSRect) {
+        guard let visible = visibleDrawingRect(for: dirtyRect), !rows.isEmpty else { return }
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSBezierPath(rect: visible).addClip()
+        drawChangeBlocks(in: visible)
+        for index in layout.rowIndexesIntersecting(visible) {
+            let rect = NSRect(x: 0, y: layout.offsets[index], width: bounds.width, height: layout.heights[index])
+            draw(row: rows[index], rowIndex: index, in: rect, clippingTo: visible)
+        }
+        NSGraphicsContext.current?.restoreGraphicsState()
+    }
+
+    private func drawChangeBlocks(in visible: NSRect) {
         let dark = ReviewDiffMetrics.isDark(effectiveAppearance)
-        var y: CGFloat = 0
-        var runKind: DiffLineKind?
-        var runStartY: CGFloat = 0
-        var runEndY: CGFloat = 0
-
-        func flushCapsuleRun() {
-            guard let kind = runKind,
-                  let bar = ReviewDiffMetrics.changeBarColor(kind: kind, dark: dark) else {
-                runKind = nil
-                return
+        for region in layout.changeRegions {
+            let regionRect = NSRect(x: 0, y: region.y, width: bounds.width, height: region.height)
+            guard regionRect.intersects(visible), regionRect.height > 0 else { continue }
+            let radius = min(ReviewDiffLayout.blockCornerRadius, regionRect.height / 2, regionRect.width / 2)
+            NSGraphicsContext.current?.saveGraphicsState()
+            NSBezierPath(roundedRect: regionRect, xRadius: radius, yRadius: radius).addClip()
+            for block in layout.changeBlocks[region.blockRange] {
+                let rect = NSRect(x: 0, y: block.y, width: bounds.width, height: block.height)
+                guard rect.intersects(visible), rect.height > 0,
+                      let fill = ReviewDiffMetrics.changeFillColor(kind: block.kind, dark: dark) else { continue }
+                fill.setFill()
+                rect.fill()
             }
-            let visibleStartY = max(runStartY, topCull)
-            let height = max(0, runEndY - visibleStartY)
-            if height > 0 {
-                let capsuleRect = NSRect(
-                    x: 0,
-                    y: visibleStartY,
-                    width: ReviewDiffMetrics.changeBarWidth,
-                    height: height
-                )
-                if capsuleRect.intersects(dirtyRect) {
-                    bar.setFill()
-                    let radius = ReviewDiffMetrics.changeBarWidth / 2
-                    NSBezierPath(roundedRect: capsuleRect, xRadius: radius, yRadius: radius).fill()
-                }
-            }
-            runKind = nil
+            NSGraphicsContext.current?.restoreGraphicsState()
         }
-
-        for row in rows {
-            let height = ReviewDocumentBuilder.height(of: row)
-            let rect = NSRect(x: 0, y: y, width: width, height: height)
-            if case .code(let line, _, _, _, _, _) = row {
-                if line.kind == .addition || line.kind == .deletion {
-                    if runKind == line.kind {
-                        runEndY = y + height
-                    } else {
-                        flushCapsuleRun()
-                        runKind = line.kind
-                        runStartY = y
-                        runEndY = y + height
-                    }
-                } else {
-                    flushCapsuleRun()
-                }
-                if rect.intersects(dirtyRect) {
-                    drawGutter(line: line, in: rect, dark: dark)
-                }
-            } else {
-                flushCapsuleRun()
-            }
-            y += height
-        }
-        flushCapsuleRun()
     }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(pane)
         let point = convert(event.locationInWindow, from: nil)
-        guard let (item, rect) = row(at: point) else { return }
+        guard let (item, rect, rowIndex) = row(at: point) else { return }
         switch item {
         case .folded(let fileID, _, let hunkIndex):
             pane?.coordinator?.reveal(fileID: fileID, hunkIndex: hunkIndex)
         case .code(let line, let fileID, let comparison, let revision, _, _):
             let extending = event.modifierFlags.contains(.shift)
-            let rowIndex = codeIndex(fileID: fileID, comparison: comparison, line: line)
-            let utf16 = utf16Index(at: point, in: rect, line: line)
-            selection.select(fileID: fileID, comparison: comparison, revision: revision, row: rowIndex, utf16: utf16, extending: extending)
+            let logicalIndex = codeIndex(fileID: fileID, comparison: comparison, line: line)
+            let utf16 = utf16Index(at: point, in: rect, rowIndex: rowIndex, line: line)
+            selection.select(fileID: fileID, comparison: comparison, revision: revision, row: logicalIndex, utf16: utf16, extending: extending)
         case .message(_, let text):
             if text.contains("exceeds"), let file {
                 pane?.coordinator?.loadLarge(fileID: file.id, comparison: file.comparisons.first?.kind ?? .unstaged)
@@ -1237,14 +1049,14 @@ private final class ReviewDiffDocumentView: NSView {
         default:
             break
         }
-        needsDisplay = true
+        redrawSlice()
     }
 
     override func mouseDragged(with event: NSEvent) {
         autoscroll(with: event)
         let point = convert(event.locationInWindow, from: nil)
         guard let target = codeTarget(at: point) else {
-            needsDisplay = true
+            redrawSlice()
             return
         }
         selection.select(
@@ -1255,7 +1067,7 @@ private final class ReviewDiffDocumentView: NSView {
             utf16: target.utf16,
             extending: true
         )
-        needsDisplay = true
+        redrawSlice()
     }
 
     func copySelection() {
@@ -1278,26 +1090,19 @@ private final class ReviewDiffDocumentView: NSView {
             lastUTF = (line.text as NSString).length
         }
         self.selection.selectAll(fileID: selection.fileID, comparison: selection.comparison, revision: selection.revision, lastRow: last, lastUTF16: lastUTF)
-        needsDisplay = true
+        redrawSlice()
     }
 
-    private func row(at point: NSPoint) -> (ReviewDocumentRow, NSRect)? {
-        var y: CGFloat = 0
-        for row in rows {
-            let height = ReviewDocumentBuilder.height(of: row)
-            let rect = NSRect(x: 0, y: y, width: bounds.width, height: height)
-            if point.y >= rect.minY && point.y < rect.maxY {
-                return (row, rect)
-            }
-            y += height
-        }
-        return nil
+    private func row(at point: NSPoint) -> (ReviewDocumentRow, NSRect, Int)? {
+        guard let index = layout.rowIndex(atY: point.y), rows.indices.contains(index) else { return nil }
+        let rect = NSRect(x: 0, y: layout.offsets[index], width: bounds.width, height: layout.heights[index])
+        return (rows[index], rect, index)
     }
 
-    private func draw(row: ReviewDocumentRow, in rect: NSRect) {
+    private func draw(row: ReviewDocumentRow, rowIndex: Int, in rect: NSRect, clippingTo visible: NSRect) {
         switch row {
         case .code(let line, let fileID, let comparison, _, _, _):
-            drawCode(line: line, fileID: fileID, comparison: comparison, in: rect)
+            drawCode(line: line, fileID: fileID, comparison: comparison, rowIndex: rowIndex, in: rect, clippingTo: visible)
         case .comparisonHeader(_, let comparison):
             drawLabel("\(comparison.kind.shortTitle)  \(comparison.kind.subtitle)", in: rect, font: .systemFont(ofSize: 11, weight: .medium), color: .secondaryLabelColor)
         case .message(_, let text):
@@ -1309,21 +1114,20 @@ private final class ReviewDiffDocumentView: NSView {
         case .folded(_, let text, _):
             drawLabel(text, in: rect, font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
         case .hunkHeader(let header):
-            drawLabel(header, in: rect, font: .monospacedSystemFont(ofSize: 11, weight: .regular), color: .tertiaryLabelColor)
+            drawLabel(header, in: rect, font: .systemFont(ofSize: 11), color: .tertiaryLabelColor)
         default:
             break
         }
     }
 
     private func drawLabel(_ text: String, in rect: NSRect, font: NSFont, color: NSColor) {
-        let x = rect.minX + 8
+        let x = rect.minX + max(layout.codeStartX + ReviewDiffLayout.codeLeadingInset, 8)
         let drawRect = NSRect(x: x, y: rect.minY + 4, width: max(0, rect.maxX - x - 8), height: max(0, rect.height - 8))
-        (text as NSString).draw(in: drawRect, withAttributes: [.font: font, .foregroundColor: color])
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        (text as NSString).draw(in: drawRect, withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
     }
 
-    /// File-level placeholders (Binary file changed., mode-only, etc.) center
-    /// horizontally to the file header. The pane hides the gutter for these,
-    /// so `rect` already spans the full file width.
     private func drawCenteredLabel(_ text: String, in rect: NSRect, font: NSFont, color: NSColor) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
@@ -1332,72 +1136,81 @@ private final class ReviewDiffDocumentView: NSView {
         (text as NSString).draw(in: drawRect, withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
     }
 
-    private func drawCode(line: DiffLine, fileID: String, comparison: FileComparisonKind, in rect: NSRect) {
+    private func drawCode(line: DiffLine, fileID: String, comparison: FileComparisonKind, rowIndex: Int, in rect: NSRect, clippingTo visible: NSRect) {
+        guard let wrapped = layout.wrappedCode[rowIndex] else { return }
         let dark = ReviewDiffMetrics.isDark(effectiveAppearance)
-        if let fill = ReviewDiffMetrics.changeFillColor(kind: line.kind, dark: dark) {
-            fill.setFill()
-            rect.fill()
-        }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byClipping
-        var display = line.text
-        if showWhitespace {
-            display = display.replacingOccurrences(of: " ", with: "·").replacingOccurrences(of: "\t", with: "→")
-        }
-        let ns = display as NSString
-        let textY = rect.minY + max(0, (rect.height - 16) / 2)
-        let textX = rect.minX + ReviewDiffMetrics.codeTextLeading
-        if let range = selection.utf16Range(
+        drawGutter(line: line, in: rect, dark: dark)
+
+        let logicalIndex = codeIndex(fileID: fileID, comparison: comparison, line: line)
+        let selectionRange = selection.utf16Range(
             fileID: fileID,
             comparison: comparison,
-            row: codeIndex(fileID: fileID, comparison: comparison, line: line),
-            lineLength: ns.length
-        ), range.length > 0 {
-            let prefix = ns.substring(to: range.location)
-            let selected = ns.substring(with: range)
-            let attributes: [NSAttributedString.Key: Any] = [.font: font]
-            let prefixWidth = (prefix as NSString).size(withAttributes: attributes).width
-            let selectedWidth = (selected as NSString).size(withAttributes: attributes).width
-            NSColor.selectedTextBackgroundColor.setFill()
-            NSRect(x: textX + prefixWidth, y: rect.minY, width: max(selectedWidth, 2), height: rect.height).fill()
-        }
-        let textRect = NSRect(x: textX, y: textY, width: max(0, rect.width - textX), height: 16)
-        if let runs = ReviewHighlightMapper.runs(for: line, fileID: fileID, comparison: comparison, highlights: highlights) {
-            // Foreground-only highlighting. Row fills, selection background,
-            // whitespace dots, and the sticky gutter are left untouched.
-            // Gaps keep labelColor so unknown spans never break readability,
-            // including on the translucent add/delete fills.
-            let storable = NSMutableAttributedString(
-                string: display,
-                attributes: [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
-            )
-            for run in runs {
-                guard run.length > 0, run.location >= 0, run.location < storable.length else { continue }
-                let length = min(run.length, storable.length - run.location)
-                storable.addAttribute(.foregroundColor, value: run.makeColor(), range: NSRange(location: run.location, length: length))
+            row: logicalIndex,
+            lineLength: (line.text as NSString).length
+        )
+        let attributed = attributedCode(wrapped: wrapped, line: line, fileID: fileID, comparison: comparison)
+
+        for visual in wrapped.visualLines {
+            let lineY = rect.minY + CGFloat(visual.lineIndex) * ReviewDiffLayout.lineHeight
+            let textX = rect.minX + layout.codeStartX + visual.x
+            let lineRect = NSRect(x: textX, y: lineY, width: max(visual.width, 1), height: ReviewDiffLayout.lineHeight)
+            guard lineRect.intersects(visible) else { continue }
+
+            if let selectionRange, selectionRange.length > 0 {
+                let intersection = NSIntersectionRange(selectionRange, visual.range)
+                if intersection.length > 0 {
+                    let prefixRange = NSRange(location: visual.range.location, length: intersection.location - visual.range.location)
+                    let prefixWidth = ReviewDiffLayout.measureWidth(attributed, range: prefixRange)
+                    let selectedWidth = ReviewDiffLayout.measureWidth(attributed, range: intersection)
+                    NSColor.selectedTextBackgroundColor.setFill()
+                    NSRect(
+                        x: textX + prefixWidth,
+                        y: lineY,
+                        width: max(selectedWidth, 2),
+                        height: ReviewDiffLayout.lineHeight
+                    ).fill()
+                }
             }
-            storable.draw(in: textRect)
-        } else {
-            ns.draw(
-                in: textRect,
-                withAttributes: [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
-            )
+
+            guard visual.range.length > 0 else { continue }
+            let visualText = attributed.attributedSubstring(from: visual.range)
+            let textY = lineY + max(0, (ReviewDiffLayout.lineHeight - ReviewDiffLayout.textDrawingHeight) / 2)
+            visualText.draw(in: NSRect(
+                x: textX,
+                y: textY,
+                width: max(visual.width + 1, 1),
+                height: ReviewDiffLayout.textDrawingHeight
+            ))
         }
-        if line.missingNewline {
-            ("No newline at end of file" as NSString).draw(
-                in: NSRect(x: textX, y: rect.maxY - 10, width: 240, height: 10),
-                withAttributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.tertiaryLabelColor]
-            )
+
+        if line.missingNewline, let last = wrapped.visualLines.last {
+            let lineY = rect.minY + CGFloat(last.lineIndex) * ReviewDiffLayout.lineHeight
+            let textX = rect.minX + layout.codeStartX + last.x + last.width + 6
+            let width = min(140, max(0, bounds.maxX - textX - 4))
+            if width > 32, NSRect(x: textX, y: lineY, width: width, height: ReviewDiffLayout.lineHeight).intersects(visible) {
+                ("No newline at end of file" as NSString).draw(
+                    in: NSRect(x: textX, y: lineY + 4, width: width, height: 10),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.tertiaryLabelColor]
+                )
+            }
         }
     }
 
-    private func drawGutter(line: DiffLine, in rect: NSRect, dark: Bool) {
-        if let fill = ReviewDiffMetrics.changeFillColor(kind: line.kind, dark: dark) {
-            fill.setFill()
-            let fillX = rect.minX + ReviewDiffMetrics.diffFillLeading
-            let fillWidth = max(0, rect.maxX - fillX)
-            NSRect(x: fillX, y: rect.minY, width: fillWidth, height: rect.height).fill()
+    private func attributedCode(wrapped: ReviewDiffWrappedCode, line: DiffLine, fileID: String, comparison: FileComparisonKind) -> NSAttributedString {
+        guard let runs = ReviewHighlightMapper.runs(for: line, fileID: fileID, comparison: comparison, highlights: highlights) else {
+            return wrapped.attributedText
         }
+        let attributed = NSMutableAttributedString(attributedString: wrapped.attributedText)
+        for run in runs {
+            guard run.length > 0, run.location >= 0, run.location < attributed.length else { continue }
+            let length = min(run.length, attributed.length - run.location)
+            attributed.addAttribute(.foregroundColor, value: run.makeColor(), range: NSRange(location: run.location, length: length))
+        }
+        return attributed
+    }
+
+    private func drawGutter(line: DiffLine, in rect: NSRect, dark: Bool) {
+        guard layout.gutterWidth > 0 else { return }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byClipping
         paragraph.alignment = .right
@@ -1407,10 +1220,15 @@ private final class ReviewDiffDocumentView: NSView {
             .foregroundColor: numberColor,
             .paragraphStyle: paragraph
         ]
-        let textY = rect.minY + max(0, (rect.height - 16) / 2)
+        let textY = rect.minY + max(0, (ReviewDiffLayout.lineHeight - ReviewDiffLayout.textDrawingHeight) / 2)
         let number = ReviewDiffMetrics.displayNumber(for: line)
         (number as NSString).draw(
-            in: NSRect(x: rect.minX + ReviewDiffMetrics.numberLeadingInset, y: textY, width: max(0, gutterWidth - ReviewDiffMetrics.numberLeadingInset - 4), height: 16),
+            in: NSRect(
+                x: rect.minX + ReviewDiffLayout.numberLeadingInset,
+                y: textY,
+                width: max(0, layout.gutterWidth - ReviewDiffLayout.numberLeadingInset - ReviewDiffLayout.numberTrailingInset),
+                height: ReviewDiffLayout.textDrawingHeight
+            ),
             withAttributes: attributes
         )
         let marker: String
@@ -1429,60 +1247,51 @@ private final class ReviewDiffDocumentView: NSView {
         let markerStyle = NSMutableParagraphStyle()
         markerStyle.alignment = .center
         (marker as NSString).draw(
-            in: NSRect(x: rect.minX + gutterWidth, y: textY, width: 12, height: 16),
+            in: NSRect(x: rect.minX + layout.gutterWidth, y: textY, width: layout.markerSlotWidth, height: ReviewDiffLayout.textDrawingHeight),
             withAttributes: [.font: font, .foregroundColor: markerColor, .paragraphStyle: markerStyle]
         )
     }
 
-    private func utf16Index(at point: NSPoint, in rect: NSRect, line: DiffLine) -> Int {
-        var display = line.text
-        if showWhitespace {
-            display = display.replacingOccurrences(of: " ", with: "·").replacingOccurrences(of: "\t", with: "→")
-        }
-        let ns = display as NSString
-        let textX = rect.minX + ReviewDiffMetrics.codeTextLeading
+    private func utf16Index(at point: NSPoint, in rect: NSRect, rowIndex: Int, line: DiffLine) -> Int {
+        guard let wrapped = layout.wrappedCode[rowIndex], !wrapped.visualLines.isEmpty else { return 0 }
+        let rawIndex = Int((point.y - rect.minY) / ReviewDiffLayout.lineHeight)
+        let visualIndex = min(max(rawIndex, 0), wrapped.visualLines.count - 1)
+        let visual = wrapped.visualLines[visualIndex]
+        let textX = rect.minX + layout.codeStartX + visual.x
         let x = point.x - textX
-        if x <= 0 { return 0 }
-        let attributes: [NSAttributedString.Key: Any] = [.font: font]
-        var width: CGFloat = 0
-        for index in 0..<ns.length {
-            let characterWidth = ns.substring(with: NSRange(location: index, length: 1)).size(withAttributes: attributes).width
-            if width + characterWidth / 2 >= x { return index }
-            width += characterWidth
-        }
-        return ns.length
+        if x <= 0 { return visual.range.location }
+        if x >= visual.width { return NSMaxRange(visual.range) }
+        return ReviewDiffLayout.stringIndex(in: wrapped.attributedText, range: visual.range, x: x)
     }
 
     private func codeTarget(at point: NSPoint) -> (fileID: String, comparison: FileComparisonKind, revision: String, rowIndex: Int, utf16: Int)? {
-        if let (item, rect) = row(at: point), case .code(let line, let fileID, let comparison, let revision, _, _) = item {
+        if let (item, rect, rowIndex) = row(at: point), case .code(let line, let fileID, let comparison, let revision, _, _) = item {
             return (
                 fileID,
                 comparison,
                 revision,
                 codeIndex(fileID: fileID, comparison: comparison, line: line),
-                utf16Index(at: point, in: rect, line: line)
+                utf16Index(at: point, in: rect, rowIndex: rowIndex, line: line)
             )
         }
-        var nearest: (distance: CGFloat, item: ReviewDocumentRow, rect: NSRect)?
-        var y: CGFloat = 0
-        for row in rows {
-            let height = ReviewDocumentBuilder.height(of: row)
-            let rect = NSRect(x: 0, y: y, width: bounds.width, height: height)
-            if case .code = row {
-                let distance = min(abs(point.y - rect.minY), abs(point.y - rect.maxY))
-                if nearest == nil || distance < nearest!.distance {
-                    nearest = (distance, row, rect)
-                }
+        var nearest: (distance: CGFloat, index: Int)?
+        for (index, row) in rows.enumerated() {
+            guard case .code = row else { continue }
+            let minY = layout.offsets[index]
+            let maxY = minY + layout.heights[index]
+            let distance = min(abs(point.y - minY), abs(point.y - maxY))
+            if nearest == nil || distance < nearest!.distance {
+                nearest = (distance, index)
             }
-            y += height
         }
-        guard let nearest, case .code(let line, let fileID, let comparison, let revision, _, _) = nearest.item else { return nil }
+        guard let nearest, case .code(let line, let fileID, let comparison, let revision, _, _) = rows[nearest.index] else { return nil }
+        let rect = NSRect(x: 0, y: layout.offsets[nearest.index], width: bounds.width, height: layout.heights[nearest.index])
         return (
             fileID,
             comparison,
             revision,
             codeIndex(fileID: fileID, comparison: comparison, line: line),
-            utf16Index(at: point, in: nearest.rect, line: line)
+            utf16Index(at: point, in: rect, rowIndex: nearest.index, line: line)
         )
     }
 
@@ -1495,20 +1304,5 @@ private final class ReviewDiffDocumentView: NSView {
             if candidate == line { return index }
         }
         return max(0, index)
-    }
-
-    private static func maxCodeWidth(for rows: [ReviewDocumentRow], font: NSFont) -> CGFloat {
-        var width: CGFloat = 0
-        let attributes: [NSAttributedString.Key: Any] = [.font: font]
-        for row in rows {
-            if case .code(let line, _, _, _, _, _) = row {
-                width = max(width, (line.text as NSString).size(withAttributes: attributes).width + 24)
-            } else if case .hunkHeader(let header) = row {
-                width = max(width, (header as NSString).size(withAttributes: attributes).width + 24)
-            } else if case .message(_, let text) = row {
-                width = max(width, (text as NSString).size(withAttributes: attributes).width + 24)
-            }
-        }
-        return width
     }
 }

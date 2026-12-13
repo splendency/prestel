@@ -189,7 +189,7 @@ struct CodeReviewUITests {
                 lineIndex: index
             )
         }
-        let contentHeight = ReviewDocumentBuilder.contentHeight(of: rows)
+        let contentHeight = ReviewDiffLayout.layout(rows: rows, width: 420, showWhitespace: false).height
         #expect(contentHeight > 10_000)
 
         // Production geometry: the pane is the full file, and the file list
@@ -228,10 +228,9 @@ struct CodeReviewUITests {
         root.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
 
-        let document = documentView(in: pane)
-        let documentHeight = document?.frame.height ?? 0
-        #expect(documentHeight > 10_000)
-        #expect(abs(documentHeight - contentHeight) < 1)
+        let document = pane.subviews.first
+        #expect(pane.diffDocumentHeight > 10_000)
+        #expect(abs(pane.diffDocumentHeight - contentHeight) < 1)
 
         let slice = pane.diffDrawingSliceFrame
         #expect(slice.height > 40)
@@ -275,7 +274,7 @@ struct CodeReviewUITests {
                 lineIndex: index
             )
         }
-        let contentHeight = ReviewDocumentBuilder.contentHeight(of: rows)
+        let contentHeight = ReviewDiffLayout.layout(rows: rows, width: 420, showWhitespace: false).height
         let host = NSHostingView(rootView: MaskedDiffProbe(rows: rows, file: file, height: contentHeight))
         host.frame = NSRect(x: 0, y: 0, width: 420, height: 280)
 
@@ -294,14 +293,6 @@ struct CodeReviewUITests {
         let tall = fullHeightBackingStores(in: host, tallerThan: 2_000)
         #expect(tall.isEmpty, "full-height backing stores: \(tall.joined(separator: "; "))")
         #expect(layerTreeHasPaint(host))
-    }
-
-    private func documentView(in view: NSView) -> NSView? {
-        if let scroll = view as? NSScrollView { return scroll.documentView }
-        for subview in view.subviews {
-            if let found = documentView(in: subview) { return found }
-        }
-        return nil
     }
 
     /// Layers taller than the viewport are fine as containers. A backing store
@@ -387,37 +378,21 @@ struct CodeReviewUITests {
         return nil
     }
 
-    @Test func diffGutterStaysPinnedDuringHorizontalPan() {
+    @Test func longDiffLinesWrapWithinPaneWidthAndReflow() {
         let pane = ReviewDiffPane(frame: NSRect(x: 0, y: 0, width: 220, height: 140))
-        let file = ChangedFile(
-            identityPath: .from("Wide.swift"),
-            kind: .modified,
-            comparisons: [
-                ComparisonSummary(
-                    kind: .unstaged,
-                    additions: 1,
-                    deletions: 1,
-                    isBinary: false,
-                    oldPath: nil,
-                    newPath: .from("Wide.swift"),
-                    oldMode: nil,
-                    newMode: nil,
-                    oldOID: nil,
-                    newOID: nil
-                )
-            ],
-            oldPath: nil
-        )
-        let long = String(repeating: "let value = 1234567890; ", count: 12)
-        let rows: [ReviewDocumentRow] = [
-            .code(DiffLine(kind: .deletion, oldNumber: 40, newNumber: nil, text: long, missingNewline: false), fileID: file.id, comparison: .unstaged, revision: "rev", hunkIndex: 0, lineIndex: 0),
-            .code(DiffLine(kind: .addition, oldNumber: nil, newNumber: 41, text: long, missingNewline: false), fileID: file.id, comparison: .unstaged, revision: "rev", hunkIndex: 0, lineIndex: 1),
-            .code(DiffLine(kind: .context, oldNumber: 41, newNumber: 42, text: long, missingNewline: false), fileID: file.id, comparison: .unstaged, revision: "rev", hunkIndex: 0, lineIndex: 2)
-        ]
+        let file = wideDiffFile()
+        let rows = wideDiffRows()
         pane.reload(rows: rows, highlights: [:], showWhitespace: false, file: file)
         pane.layoutSubtreeIfNeeded()
 
-        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let layout = ReviewDiffLayout.layout(rows: rows, width: 220, showWhitespace: false)
+        #expect(layout.height > ReviewDocumentBuilder.height(of: rows[0]) * CGFloat(rows.count))
+        #expect(layout.width == 220)
+        #expect(pane.diffDocumentWidth == 220)
+        #expect(pane.diffVisibleOrigin.x == 0)
+        #expect(!pane.subviews.contains { $0 is NSScrollView })
+
+        let font = ReviewDiffLayout.codeFont
         let expectedWidth = ReviewDiffMetrics.stickyWidth(
             gutterWidth: ReviewDiffMetrics.lineNumberGutterWidth(for: rows, font: font)
         )
@@ -425,16 +400,219 @@ struct CodeReviewUITests {
         #expect(pane.stickyGutterFrame.width == expectedWidth)
         #expect(pane.codeScrollFrame.minX == pane.stickyGutterFrame.maxX)
         #expect(pane.codeScrollFrame.maxX == pane.bounds.maxX)
-        let documentWidthAtRest = pane.diffDocumentWidth
-        #expect(documentWidthAtRest > pane.codeScrollFrame.width)
+
+        for (_, wrapped) in layout.wrappedCode {
+            #expect(wrapped.visualLines.count > 1)
+            for visual in wrapped.visualLines {
+                #expect(visual.x + visual.width <= layout.codeWidth + 0.5)
+            }
+            if wrapped.visualLines.count > 1 {
+                #expect(wrapped.visualLines[0].x == 0)
+                #expect(wrapped.visualLines[1].x == ReviewDiffLayout.hangingIndent)
+            }
+        }
+
+        let narrower = ReviewDiffLayout.layout(rows: rows, width: 140, showWhitespace: false)
+        let wider = ReviewDiffLayout.layout(rows: rows, width: 420, showWhitespace: false)
+        #expect(narrower.height > layout.height)
+        #expect(wider.height < layout.height)
+
+        pane.setFrameSize(NSSize(width: 140, height: narrower.height))
+        pane.layoutSubtreeIfNeeded()
+        #expect(pane.diffDocumentWidth == 140)
+        #expect(abs(pane.diffDocumentHeight - narrower.height) < 1)
 
         pane.scrollDiffDocument(to: NSPoint(x: 90, y: 0))
-        pane.layoutSubtreeIfNeeded()
-        #expect(pane.stickyGutterFrame.minX == 0)
-        #expect(pane.stickyGutterFrame.width == expectedWidth)
-        #expect(pane.codeScrollFrame.minX == pane.stickyGutterFrame.maxX)
-        #expect(abs(pane.diffVisibleOrigin.x - 90) < 0.5)
-        #expect(pane.diffDocumentWidth == documentWidthAtRest)
+        #expect(pane.diffVisibleOrigin.x == 0)
+        #expect(pane.diffDocumentWidth == 140)
+    }
+
+    @Test func unbrokenLongTokenWrapsAtClusterBoundariesWithoutOverflow() {
+        let token = String(repeating: "x", count: 300)
+        let row = ReviewDocumentRow.code(
+            DiffLine(kind: .addition, oldNumber: nil, newNumber: 1, text: token, missingNewline: false),
+            fileID: "Token.swift",
+            comparison: .unstaged,
+            revision: "rev",
+            hunkIndex: 0,
+            lineIndex: 0
+        )
+        let layout = ReviewDiffLayout.layout(rows: [row], width: 120, showWhitespace: false)
+        let wrapped = layout.wrappedCode[0]
+        #expect((wrapped?.visualLines.count ?? 0) > 2)
+        guard let lines = wrapped?.visualLines else { return }
+        #expect(lines.first?.range.location == 0)
+        for pair in zip(lines, lines.dropFirst()) {
+            #expect(NSMaxRange(pair.0.range) == pair.1.range.location)
+            #expect(pair.0.x + pair.0.width <= layout.codeWidth + 0.5)
+        }
+        #expect(lines.last.map { NSMaxRange($0.range) } == (token as NSString).length)
+        #expect(lines.last.map { $0.x + $0.width <= layout.codeWidth + 0.5 } == true)
+    }
+
+    @Test func blankCodeRowKeepsOneVisualLineAndRowHeight() {
+        let row = ReviewDocumentRow.code(
+            DiffLine(kind: .addition, oldNumber: nil, newNumber: 1, text: "", missingNewline: false),
+            fileID: "Blank.swift",
+            comparison: .unstaged,
+            revision: "rev",
+            hunkIndex: 0,
+            lineIndex: 0
+        )
+        let layout = ReviewDiffLayout.layout(rows: [row], width: 180, showWhitespace: false)
+        let visual = layout.wrappedCode[0]?.visualLines.first
+        #expect(layout.wrappedCode[0]?.visualLines.count == 1)
+        #expect(visual?.range.length == 0)
+        #expect(visual?.width == 0)
+        #expect(layout.height == ReviewDiffLayout.lineHeight)
+    }
+
+    @Test func copySelectionPreservesBlankRows() {
+        func row(_ text: String, _ index: Int) -> ReviewDocumentRow {
+            .code(
+                DiffLine(kind: .addition, oldNumber: nil, newNumber: index + 1, text: text, missingNewline: false),
+                fileID: "BlankCopy.swift",
+                comparison: .unstaged,
+                revision: "rev",
+                hunkIndex: 0,
+                lineIndex: index
+            )
+        }
+        let rows = [row("first", 0), row("", 1), row("third", 2)]
+        let selection = ReviewSelectionController()
+        selection.select(fileID: "BlankCopy.swift", comparison: .unstaged, revision: "rev", row: 0, utf16: 0, extending: false)
+        selection.select(fileID: "BlankCopy.swift", comparison: .unstaged, revision: "rev", row: 2, utf16: 5, extending: true)
+        #expect(selection.copyText(from: rows) == "first\n\nthird")
+    }
+
+    @Test func wrappedSelectionCopyUsesLogicalTextAcrossVisualLines() {
+        let text = String(repeating: "wrappedtoken", count: 30)
+        let line = DiffLine(kind: .addition, oldNumber: nil, newNumber: 1, text: text, missingNewline: false)
+        let row = ReviewDocumentRow.code(
+            line,
+            fileID: "Selection.swift",
+            comparison: .unstaged,
+            revision: "rev",
+            hunkIndex: 0,
+            lineIndex: 0
+        )
+        let rows = [row]
+        let layout = ReviewDiffLayout.layout(rows: rows, width: 120, showWhitespace: false)
+        #expect((layout.wrappedCode[0]?.visualLines.count ?? 0) > 1)
+
+        let selection = ReviewSelectionController()
+        selection.select(fileID: "Selection.swift", comparison: .unstaged, revision: "rev", row: 0, utf16: 0, extending: false)
+        selection.select(fileID: "Selection.swift", comparison: .unstaged, revision: "rev", row: 0, utf16: (text as NSString).length, extending: true)
+        #expect(selection.copyText(from: rows) == text)
+
+        guard let visual = layout.wrappedCode[0]?.visualLines.first else { return }
+        #expect(visual.range.location == 0)
+        #expect(ReviewDiffLayout.measureWidth(layout.wrappedCode[0]!.attributedText, range: visual.range) == visual.width)
+    }
+
+    @Test func tintedBlocksBreakAtKindAndNonCodeBoundaries() {
+        func row(_ kind: DiffLineKind, _ index: Int) -> ReviewDocumentRow {
+            .code(
+                DiffLine(kind: kind, oldNumber: kind == .addition ? nil : index, newNumber: kind == .deletion ? nil : index, text: "let x = \(index)", missingNewline: false),
+                fileID: "Blocks.swift",
+                comparison: .unstaged,
+                revision: "rev",
+                hunkIndex: 0,
+                lineIndex: index
+            )
+        }
+        let rows = [
+            row(.addition, 1),
+            row(.addition, 2),
+            row(.context, 3),
+            row(.deletion, 4),
+            row(.addition, 5),
+            row(.addition, 6)
+        ]
+        let layout = ReviewDiffLayout.layout(rows: rows, width: 220, showWhitespace: false)
+        #expect(layout.changeBlocks.count == 3)
+        #expect(layout.changeBlocks[0].kind == .addition)
+        #expect(abs(layout.changeBlocks[0].y - 0) < 0.01)
+        #expect(abs(layout.changeBlocks[0].height - 36) < 0.01)
+        #expect(layout.changeBlocks[1].kind == .deletion)
+        #expect(abs(layout.changeBlocks[1].y - 54) < 0.01)
+        #expect(abs(layout.changeBlocks[1].height - 18) < 0.01)
+        #expect(layout.changeBlocks[2].kind == .addition)
+        #expect(abs(layout.changeBlocks[2].y - 72) < 0.01)
+        #expect(abs(layout.changeBlocks[2].height - 36) < 0.01)
+        #expect(abs(layout.changeBlocks[1].y + layout.changeBlocks[1].height - layout.changeBlocks[2].y) < 0.01)
+
+        #expect(layout.changeRegions.count == 2)
+        #expect(abs(layout.changeRegions[0].y - 0) < 0.01)
+        #expect(abs(layout.changeRegions[0].height - 36) < 0.01)
+        #expect(layout.changeRegions[0].blockRange == 0..<1)
+        #expect(abs(layout.changeRegions[1].y - 54) < 0.01)
+        #expect(abs(layout.changeRegions[1].height - 54) < 0.01)
+        #expect(layout.changeRegions[1].blockRange == 1..<3)
+    }
+
+    @Test func adjacentDeletionAndAdditionRowsShareOneChangeRegion() {
+        func row(_ kind: DiffLineKind, _ index: Int) -> ReviewDocumentRow {
+            .code(
+                DiffLine(kind: kind, oldNumber: kind == .addition ? nil : index, newNumber: kind == .deletion ? nil : index, text: "let x = \(index)", missingNewline: false),
+                fileID: "JoinedRegion.swift",
+                comparison: .unstaged,
+                revision: "rev",
+                hunkIndex: 0,
+                lineIndex: index
+            )
+        }
+        let layout = ReviewDiffLayout.layout(rows: [row(.deletion, 1), row(.addition, 2)], width: 220, showWhitespace: false)
+        #expect(layout.changeBlocks.count == 2)
+        #expect(layout.changeBlocks.map(\.kind) == [.deletion, .addition])
+        #expect(abs(layout.changeBlocks[0].y + layout.changeBlocks[0].height - layout.changeBlocks[1].y) < 0.01)
+        #expect(layout.changeRegions.count == 1)
+        #expect(abs(layout.changeRegions[0].y - 0) < 0.01)
+        #expect(abs(layout.changeRegions[0].height - 36) < 0.01)
+        #expect(layout.changeRegions[0].blockRange == 0..<2)
+    }
+
+    @Test func separatedChangesProduceSeparateChangeRegions() {
+        func changedRow(_ index: Int) -> ReviewDocumentRow {
+            .code(
+                DiffLine(kind: .addition, oldNumber: nil, newNumber: index, text: "let x = \(index)", missingNewline: false),
+                fileID: "SeparateRegions.swift",
+                comparison: .unstaged,
+                revision: "rev",
+                hunkIndex: 0,
+                lineIndex: index
+            )
+        }
+        let contextRow = ReviewDocumentRow.code(
+            DiffLine(kind: .context, oldNumber: 2, newNumber: 2, text: "let context = true", missingNewline: false),
+            fileID: "SeparateRegions.swift",
+            comparison: .unstaged,
+            revision: "rev",
+            hunkIndex: 0,
+            lineIndex: 2
+        )
+        let layout = ReviewDiffLayout.layout(rows: [changedRow(1), contextRow, changedRow(3)], width: 220, showWhitespace: false)
+        #expect(layout.changeBlocks.count == 2)
+        #expect(layout.changeRegions.count == 2)
+        #expect(layout.changeRegions[0].blockRange == 0..<1)
+        #expect(layout.changeRegions[1].blockRange == 1..<2)
+        #expect(abs(layout.changeRegions[0].y + layout.changeRegions[0].height - layout.changeRegions[1].y) > 0.5)
+    }
+
+    @Test func gutterWidthUsesTheWidestDigit() {
+        let font = ReviewDiffLayout.codeFont
+        let manual = (0...9).map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        #expect(abs(ReviewDiffLayout.widestDigitWidth(font: font) - manual) < 0.01)
+        let row = ReviewDocumentRow.code(
+            DiffLine(kind: .context, oldNumber: 1234, newNumber: 1234, text: "", missingNewline: false),
+            fileID: "Numbers.swift",
+            comparison: .unstaged,
+            revision: "rev",
+            hunkIndex: 0,
+            lineIndex: 0
+        )
+        let expected = ceil(4 * manual + ReviewDiffLayout.numberLeadingInset + ReviewDiffLayout.numberTrailingInset)
+        #expect(abs(ReviewDiffLayout.lineNumberGutterWidth(for: [row], font: font) - expected) < 0.01)
     }
 
     /// A view between the diff and the list swallows `scrollWheel`. Reaching the
@@ -582,7 +760,7 @@ struct CodeReviewUITests {
                 lineIndex: index
             )
         }
-        let contentHeight = ReviewDocumentBuilder.contentHeight(of: rows)
+        let contentHeight = ReviewDiffLayout.layout(rows: rows, width: 240, showWhitespace: false).height
         #expect(contentHeight > 400)
         let file = ChangedFile(
             identityPath: .from("Overscroll.swift"),

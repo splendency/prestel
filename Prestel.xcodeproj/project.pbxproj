@@ -22,6 +22,10 @@
 		A1000000000000000000000A /* PrestelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* PrestelTests.swift */; };
 		A1000000000000000000000B /* Icon/Prestel.icon in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* Icon/Prestel.icon */; };
 		A10000000000000000000010 /* TabDrag.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* TabDrag.swift */; };
+		A10000000000000000000038 /* TabDragVisuals.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* TabDragVisuals.swift */; };
+		A10000000000000000000039 /* TabRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* TabRowView.swift */; };
+		A1000000000000000000003A /* TabRowMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003A /* TabRowMenu.swift */; };
+		A1000000000000000000003B /* TabListDropZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003B /* TabListDropZone.swift */; };
 		A10000000000000000000011 /* TabSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* TabSplit.swift */; };
 		A10000000000000000000021 /* ShellLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000021 /* ShellLayout.swift */; };
 		A10000000000000000000022 /* ReviewTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* ReviewTypes.swift */; };
@@ -87,6 +91,10 @@
 		A2000000000000000000000D /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = SOURCE_ROOT; };
 		A2000000000000000000000E /* Icon/Prestel.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Icon/Prestel.icon; sourceTree = SOURCE_ROOT; };
 		A20000000000000000000010 /* TabDrag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabDrag.swift; sourceTree = "<group>"; };
+		A20000000000000000000038 /* TabDragVisuals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabDragVisuals.swift; sourceTree = "<group>"; };
+		A20000000000000000000039 /* TabRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabRowView.swift; sourceTree = "<group>"; };
+		A2000000000000000000003A /* TabRowMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabRowMenu.swift; sourceTree = "<group>"; };
+		A2000000000000000000003B /* TabListDropZone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabListDropZone.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* TabSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabSplit.swift; sourceTree = "<group>"; };
 		A20000000000000000000021 /* ShellLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellLayout.swift; sourceTree = "<group>"; };
 		A20000000000000000000022 /* ReviewTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewTypes.swift; sourceTree = "<group>"; };
@@ -171,6 +179,10 @@
 				A20000000000000000000008 /* TerminalSession.swift */,
 				A20000000000000000000009 /* TerminalView.swift */,
 				A20000000000000000000010 /* TabDrag.swift */,
+				A20000000000000000000038 /* TabDragVisuals.swift */,
+				A20000000000000000000039 /* TabRowView.swift */,
+				A2000000000000000000003A /* TabRowMenu.swift */,
+				A2000000000000000000003B /* TabListDropZone.swift */,
 				A20000000000000000000011 /* TabSplit.swift */,
 				A20000000000000000000021 /* ShellLayout.swift */,
 				A20000000000000000000032 /* AppColors.swift */,
@@ -349,6 +361,10 @@
 				A10000000000000000000008 /* TerminalSession.swift in Sources */,
 				A10000000000000000000009 /* TerminalView.swift in Sources */,
 				A10000000000000000000010 /* TabDrag.swift in Sources */,
+				A10000000000000000000038 /* TabDragVisuals.swift in Sources */,
+				A10000000000000000000039 /* TabRowView.swift in Sources */,
+				A1000000000000000000003A /* TabRowMenu.swift in Sources */,
+				A1000000000000000000003B /* TabListDropZone.swift in Sources */,
 				A10000000000000000000011 /* TabSplit.swift in Sources */,
 				A1000000000000000000F101 /* ShellIntegration.swift in Sources */,
 				A1000000000000000000F102 /* ShellMarks.swift in Sources */,

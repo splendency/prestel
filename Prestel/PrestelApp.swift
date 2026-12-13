@@ -600,56 +600,36 @@ private struct SettingsTabIconStylePicker: View {
     let isCompact: Bool
 
     var body: some View {
-        Group {
-            if isCompact {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 80), alignment: .top)],
-                    alignment: .leading,
-                    spacing: 12
-                ) {
-                    ForEach(TabIconStyle.allCases) { choice in
-                        optionCard(choice)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(alignment: .top, spacing: 16) {
-                    ForEach(TabIconStyle.allCases) { choice in
-                        optionCard(choice)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topTrailing)
+        HStack(alignment: .top, spacing: 13) {
+            ForEach(TabIconStyle.allCases) { choice in
+                option(choice)
             }
         }
+        .frame(maxWidth: .infinity, alignment: isCompact ? .topLeading : .topTrailing)
     }
 
-    private func optionCard(_ choice: TabIconStyle) -> some View {
-        let isSelected = choice.rawValue == selection
+    private func option(_ choice: TabIconStyle) -> some View {
+        let selectedStyle = SidebarDefaults.tabIconStyle(forRawValue: selection) ?? SidebarDefaults.defaultTabIconStyle
+        let isSelected = choice == selectedStyle
+        let iconSize: CGFloat = 29
+        let ringInset: CGFloat = 4.5
+        let tileRadius = iconSize * (choice == .soft ? SoftIconBoxStyle.cornerRatio : IconBoxStyle.cornerRatio)
 
         return Button {
             selection = choice.rawValue
         } label: {
-            VStack(spacing: 7) {
-                Image(choice.artworkName)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFill()
-                    .frame(width: 75, height: 50)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(.primary.opacity(0.12), lineWidth: 1)
-                    }
-                    .padding(3)
+            VStack(spacing: 0) {
+                SidebarTile(symbol: .asset("claude"), size: iconSize, boxable: true, style: choice)
+                    .padding(ringInset)
                     .overlay {
                         if isSelected {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(Color.accentColor, lineWidth: 2.5)
+                            RoundedRectangle(cornerRadius: tileRadius + ringInset, style: .continuous)
+                                .strokeBorder(Color.accentColor, lineWidth: 3)
                         }
                     }
 
                 Text(choice.settingsTitle)
-                    .font(.system(size: 11, weight: isSelected ? .medium : .regular))
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? Color.primary : Color.secondary)
             }
             .contentShape(Rectangle())
@@ -664,25 +644,17 @@ private struct SettingsTabIconStylePicker: View {
 private extension TabIconStyle {
     var settingsTitle: String {
         switch self {
+        case .original: "Default"
         case .plain: "Plain"
-        case .boxed: "Boxed"
         case .soft: "Soft"
         }
     }
 
     var settingsHelp: String {
         switch self {
+        case .original: "Show each program’s own app icon, in its original colors"
         case .plain: "Show tab icons without a background"
-        case .boxed: "Show tab icons on a raised gray tile"
         case .soft: "Show tab icons on a soft translucent tile"
-        }
-    }
-
-    var artworkName: String {
-        switch self {
-        case .plain: "TabIconStylePlain"
-        case .boxed: "TabIconStyleBoxed"
-        case .soft: "TabIconStyleSoft"
         }
     }
 }

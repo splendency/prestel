@@ -107,6 +107,33 @@ struct TerminalProgramsTests {
         }
     }
 
+    @Test func originalProgramIconsRenderCroppedAtTheRequestedPixelSize() throws {
+        let image = try #require(TerminalProgramAppIcon.image(for: .asset("devin"), side: 22, scale: 2))
+        #expect(image.size == NSSize(width: 22, height: 22))
+        var proposed = CGRect(origin: .zero, size: image.size)
+        let bitmap = try #require(image.cgImage(forProposedRect: &proposed, context: nil, hints: nil))
+        #expect(bitmap.width == 44)
+        #expect(bitmap.height == 44)
+        let data = try #require(bitmap.dataProvider?.data)
+        let bytes = CFDataGetBytePtr(data)
+        let bytesPerPixel = bitmap.bitsPerPixel / 8
+        #expect(bytesPerPixel == 4)
+        func alpha(x: Int, y: Int) -> UInt8 {
+            bytes?[y * bitmap.bytesPerRow + x * bytesPerPixel + 3] ?? 0
+        }
+        #expect(alpha(x: 1, y: bitmap.height / 2) > 200)
+        #expect(alpha(x: 0, y: 0) < 20)
+    }
+
+    @Test func terminalFallbackIconUsesTheSamePixelExactPath() throws {
+        let image = try #require(TerminalProgramAppIcon.image(for: .terminal, side: 22, scale: 2))
+        #expect(image.size == NSSize(width: 22, height: 22))
+        var proposed = CGRect(origin: .zero, size: image.size)
+        let bitmap = try #require(image.cgImage(forProposedRect: &proposed, context: nil, hints: nil))
+        #expect(bitmap.width == 44)
+        #expect(bitmap.height == 44)
+    }
+
     @Test func packageSpecsStripVersions() {
         #expect(TerminalProgramRegistry.packageName(fromSpec: "@scope/tool@1.2.3") == "@scope/tool")
         #expect(TerminalProgramRegistry.packageName(fromSpec: "tool@1.2.3") == "tool")

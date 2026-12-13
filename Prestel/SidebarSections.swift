@@ -136,8 +136,8 @@ final class SidebarGitStatsModel: ObservableObject {
 }
 
 enum TabIconStyle: String, CaseIterable, Identifiable {
+    case original
     case plain
-    case boxed
     case soft
 
     var id: String { rawValue }
@@ -148,20 +148,23 @@ enum SidebarDefaults {
     static let settledCollapsed = "sidebarSettledCollapsed"
     static let boxedIcons = "sidebarBoxedIcons"
     static let tabIconStyle = "sidebarTabIconStyle"
+    static let removedBoxedTabIconStyle = "boxed"
+
+    static func tabIconStyle(forRawValue raw: String?) -> TabIconStyle? {
+        if raw == removedBoxedTabIconStyle { return .soft }
+        guard let raw else { return nil }
+        return TabIconStyle(rawValue: raw)
+    }
 
     static var defaultTabIconStyle: TabIconStyle {
         if let legacy = UserDefaults.standard.object(forKey: boxedIcons) as? Bool, !legacy {
             return .plain
         }
-        return .boxed
+        return .soft
     }
 
     static var currentTabIconStyle: TabIconStyle {
-        if let raw = UserDefaults.standard.string(forKey: tabIconStyle),
-           let style = TabIconStyle(rawValue: raw) {
-            return style
-        }
-        return defaultTabIconStyle
+        tabIconStyle(forRawValue: UserDefaults.standard.string(forKey: tabIconStyle)) ?? defaultTabIconStyle
     }
 }
 
@@ -461,10 +464,10 @@ private struct SidebarFlightFace: View {
                         Text("·")
                             .font(.system(size: 11))
                         Text("+\(additions)")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(AppColors.reviewAddition)
                         Text("−\(deletions)")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(AppColors.reviewDeletion)
                     }
                 }
@@ -527,10 +530,13 @@ private struct SidebarRowMatch: ViewModifier {
     let id: SidebarRowGeometryID
     let enabled: Bool
     @Environment(\.sidebarRowNamespace) private var namespace
+    @State private var unmatchedID = UUID()
 
     func body(content: Content) -> some View {
-        if enabled, let namespace {
-            content.matchedGeometryEffect(id: id, in: namespace)
+        if let namespace {
+            // Must not branch on `enabled`: rebuilding the row leaves a second copy that animates
+            // with the folder toggle's spring, over the row's own fade.
+            content.matchedGeometryEffect(id: enabled ? AnyHashable(id) : AnyHashable(unmatchedID), in: namespace)
         } else {
             content
         }
@@ -622,7 +628,7 @@ private struct SettledList: View {
                         Text("Settled")
                             .font(.system(size: 12, weight: .semibold))
                         Text("\(sessions.count)")
-                            .font(.system(size: 12).monospacedDigit())
+                            .font(.system(size: 12))
                             .opacity(0.8)
                         Spacer(minLength: 0)
                     }
@@ -1367,12 +1373,12 @@ private struct ActivityTabRow: View {
                     Text("·")
                         .font(.system(size: 11))
                     Text("+\(lineStats.additions)")
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(AppColors.reviewAddition)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Text("−\(lineStats.deletions)")
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(AppColors.reviewDeletion)
                         .lineLimit(1)
                         .truncationMode(.tail)

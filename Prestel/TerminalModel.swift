@@ -1200,12 +1200,24 @@ final class TerminalModel: ObservableObject {
         setFolderMembership(tabID, folderID: nil)
     }
 
+    // Near-critically damped: settles without a bounce, so open/close reads as one glide.
+    static let folderSpring = Spring(response: 0.3, dampingRatio: 0.95)
+
     func toggleFolder(_ id: UUID) {
         guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        withAnimation(reduce ? .easeOut(duration: 0.18) : .spring(response: 0.17, dampingFraction: 0.78)) {
+        withAnimation(reduce ? .easeOut(duration: 0.18) : .spring(Self.folderSpring)) {
             folders[index].collapsed.toggle()
         }
+    }
+
+    /// Seconds until the folder spring first reaches `fraction` of its travel.
+    static func folderSpringTime(toReach fraction: Double) -> Double {
+        var time = 0.0
+        while time < folderSpring.settlingDuration, folderSpring.value(target: 1.0, time: time) < fraction {
+            time += 0.002
+        }
+        return time
     }
 
     /// One curve for sidebar structure changes (moving tabs in or out of

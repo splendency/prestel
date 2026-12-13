@@ -285,24 +285,53 @@ private struct FolderSection: View {
                         commitRename: commitRename,
                         cancelRename: cancelRename
                     )
+                    .opacity(open ? 1 : 0)
+                    // Must stay on the row: it scopes the fade, so the folder height keeps the toggle's spring.
+                    .animation(.easeOut(duration: open ? 0.15 : 0.1), value: open)
                 }
             }
             .padding(.top, group.children.isEmpty ? 0 : ShellMetrics.sidebarRowSpacing)
-            .opacity(open ? 1 : 0)
-            // Must stay before `.frame`: it scopes the fade, so the height keeps the toggle's spring.
-            .animation(open ? nil : .easeOut(duration: 0.1), value: open)
             .frame(height: rowsHeight, alignment: .top)
             .allowsHitTesting(group.showsChildren)
         }
         .background {
-            RoundedRectangle(cornerRadius: folderCardRadius, style: .circular)
-                .fill(Color.primary.opacity(0.06))
+            FolderCardBackground(active: group.active)
         }
         .frame(width: width, alignment: .trailing)
     }
 }
 
+private struct FolderCardBackground: View {
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var fillOpacity: CGFloat
+
+    init(active: Bool) {
+        self.active = active
+        _fillOpacity = State(initialValue: active ? selectionOpacity : rowHoverOpacity)
+    }
+
+    var body: some View {
+        // `.animation` here retimes the collapsing card's geometry; animate only the fill value.
+        RoundedRectangle(cornerRadius: folderCardRadius, style: .circular)
+            .fill(Color.primary.opacity(fillOpacity))
+            .onChange(of: active) { _, isActive in
+                let target = isActive ? selectionOpacity : rowHoverOpacity
+                if reduceMotion {
+                    fillOpacity = target
+                } else {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        fillOpacity = target
+                    }
+                }
+            }
+    }
+}
+
 private let folderCardRadius: CGFloat = 9
+private let selectionOpacity = 0.16
+/// Matches the sidebar row hover fill, so an idle folder card reads like a hovered row.
+private let rowHoverOpacity = 0.075
 
 private struct SidebarItemRow: View {
     @ObservedObject var model: TerminalModel
@@ -515,7 +544,7 @@ private struct SidebarSelectionChrome: View {
     }
 
     private var selectionColor: Color {
-        Color.primary.opacity(0.16)
+        Color.primary.opacity(selectionOpacity)
     }
 
     private func occupancy(of item: SidebarTabItem?) -> Occupancy {
@@ -636,7 +665,6 @@ private struct SidebarRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.trailing, isHovered && !isRenaming && shortcutHint == nil ? TabCloseMetrics.side + TabCloseMetrics.trailingInset : 0)
             .animation(.easeInOut(duration: TabCloseMetrics.fadeDuration), value: isHovered)
-            Spacer(minLength: 0)
             if let shortcutHint {
                 SidebarShortcutHint(number: shortcutHint)
                     .transition(.opacity)
@@ -656,7 +684,7 @@ private struct SidebarRow: View {
             return .clear
         }
         if isHovered {
-            return Color.primary.opacity(0.075)
+            return Color.primary.opacity(rowHoverOpacity)
         }
         return .clear
     }
@@ -694,6 +722,16 @@ private struct CombinedSidebarRow: View {
 
     private var hoveringLeading: Bool { hover.hoveredRowKey == leading.id }
     private var hoveringTrailing: Bool { hover.hoveredRowKey == trailing.id }
+
+    private var segmentWidth: CGFloat {
+        (width - ShellMetrics.sidebarRowSpacing) / 2
+    }
+
+    private var contentHorizontalInset: CGFloat { 8 }
+
+    private var closeTitleOverlapWidth: CGFloat {
+        max(0, TabCloseMetrics.side + TabCloseMetrics.trailingInset - contentHorizontalInset)
+    }
 
     private var showsDivider: Bool {
         !hoveringLeading && !hoveringTrailing
@@ -810,16 +848,23 @@ private struct CombinedSidebarRow: View {
                 onCancel: onCancelRename
             )
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, isHovered && renaming != .tab(session.id) && shortcutHint == nil ? TabCloseMetrics.side + TabCloseMetrics.trailingInset : 0)
-            .animation(.easeInOut(duration: TabCloseMetrics.fadeDuration), value: isHovered)
-            Spacer(minLength: 0)
+            .mask {
+                GeometryReader { proxy in
+                    let coveredWidth = isHovered && renaming != .tab(session.id) && shortcutHint == nil ? closeTitleOverlapWidth : 0
+                    HStack(spacing: 0) {
+                        Rectangle()
+                            .frame(width: max(0, proxy.size.width - coveredWidth), height: proxy.size.height)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
             if let shortcutHint {
                 SidebarShortcutHint(number: shortcutHint)
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, contentHorizontalInset)
+        .frame(width: segmentWidth, height: ShellMetrics.sidebarRowHeight)
         .animation(.easeOut(duration: 0.12), value: shortcutHint)
         .background {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -835,7 +880,7 @@ private struct CombinedSidebarRow: View {
             return .clear
         }
         if isHovered {
-            return Color.primary.opacity(0.075)
+            return Color.primary.opacity(rowHoverOpacity)
         }
         return .clear
     }
@@ -892,11 +937,6 @@ private struct FolderSidebarRow: View {
         .padding(.horizontal, 8)
         .frame(height: ShellMetrics.sidebarRowHeight)
         .frame(width: width)
-        .background {
-            RoundedRectangle(cornerRadius: folderCardRadius, style: .circular)
-                .fill(Color.primary.opacity(isActive ? 0.11 : 0))
-                .animation(.easeInOut(duration: 0.16), value: isActive)
-        }
         .overlay {
             if !isRenaming, !showsActivity {
                 TabRowHitRepresentable(
@@ -950,7 +990,6 @@ struct SidebarShortcutHint: View {
     var body: some View {
         Text("⌘\(number)")
             .font(.system(size: 12, weight: .medium))
-            .monospacedDigit()
             .foregroundStyle(.secondary)
             .fixedSize()
             .accessibilityHidden(true)
@@ -1381,21 +1420,23 @@ struct SidebarTile: View {
     let symbol: TerminalProgramIcon
     var size: CGFloat = 20
     var boxable = false
+    var style: TabIconStyle?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @AppStorage(SidebarDefaults.tabIconStyle) private var tabIconStyleRaw = SidebarDefaults.defaultTabIconStyle.rawValue
 
     private var iconStyle: TabIconStyle {
-        TabIconStyle(rawValue: tabIconStyleRaw) ?? SidebarDefaults.defaultTabIconStyle
+        style ?? SidebarDefaults.tabIconStyle(forRawValue: tabIconStyleRaw) ?? SidebarDefaults.defaultTabIconStyle
     }
 
     var body: some View {
         if boxable {
             switch iconStyle {
+            case .original:
+                appIcon
             case .plain:
                 plain
-            case .boxed:
-                box
             case .soft:
                 softBox
             }
@@ -1407,6 +1448,26 @@ struct SidebarTile: View {
     private var plain: some View {
         glyph(size: size * 0.76, tint: .primary.opacity(0.78))
             .frame(width: size, height: size)
+    }
+
+    @ViewBuilder private var appIcon: some View {
+        if let image = TerminalProgramAppIcon.image(for: symbol, side: size, scale: displayScale) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+                .shadow(
+                    color: .black.opacity(colorScheme == .dark ? 0.34 : 0.18),
+                    radius: 1,
+                    y: 0.5
+                )
+                .accessibilityHidden(true)
+                .id(symbol)
+                .transition(.opacity)
+                .animation(.easeOut(duration: 0.12), value: symbol)
+        } else {
+            box
+        }
     }
 
     private func glyph(size: CGFloat, tint: Color, weight: Font.Weight = .regular) -> some View {

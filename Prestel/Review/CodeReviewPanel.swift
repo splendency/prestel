@@ -147,47 +147,49 @@ struct CodeReviewPanel: View {
     }
 
     private func fileListScroll(_ snapshot: ReviewSnapshot) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                // Lazy height estimates change the scroll document mid-gesture
-                // and cancel AppKit's bounce. Diff painting stays viewport-sized.
-                VStack(spacing: ShellMetrics.sidebarInset) {
-                    ForEach(model.visibleFiles(in: snapshot)) { file in
-                        ReviewFileCard(
-                            model: model,
-                            file: file,
-                            paneHeight: paneHeight(for: file),
-                            onEscape: { model.onRestoreTerminalFocus?() },
-                            onCollapseWhilePinned: {
-                                // Wait for the collapse to lay out. Scrolling against the
-                                // pre-collapse content height can leave the offset past the
-                                // shrunken content, which renders as an empty list.
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    var transaction = Transaction()
-                                    transaction.animation = nil
-                                    withTransaction(transaction) {
-                                        proxy.scrollTo(file.id, anchor: .top)
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    // Lazy height estimates change the scroll document mid-gesture
+                    // and cancel AppKit's bounce. Diff painting stays viewport-sized.
+                    VStack(spacing: ShellMetrics.sidebarInset) {
+                        ForEach(model.visibleFiles(in: snapshot)) { file in
+                            ReviewFileCard(
+                                model: model,
+                                file: file,
+                                paneHeight: paneHeight(for: file, width: max(geometry.size.width - ShellMetrics.sidebarInset * 2, 1)),
+                                onEscape: { model.onRestoreTerminalFocus?() },
+                                onCollapseWhilePinned: {
+                                    // Wait for the collapse to lay out. Scrolling against the
+                                    // pre-collapse content height can leave the offset past the
+                                    // shrunken content, which renders as an empty list.
+                                    Task { @MainActor in
+                                        await Task.yield()
+                                        var transaction = Transaction()
+                                        transaction.animation = nil
+                                        withTransaction(transaction) {
+                                            proxy.scrollTo(file.id, anchor: .top)
+                                        }
                                     }
                                 }
-                            }
-                        )
-                        .id(file.id)
+                            )
+                            .id(file.id)
+                        }
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, ShellMetrics.sidebarInset)
+                    .padding(.top, ShellMetrics.sidebarInset)
+                    .padding(.bottom, ShellMetrics.sidebarInset)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, ShellMetrics.sidebarInset)
-                .padding(.top, ShellMetrics.sidebarInset)
-                .padding(.bottom, ShellMetrics.sidebarInset)
+                // AppKit needs the native scroller to render the safe-area edge effect.
+                .scrollIndicators(.automatic)
+                .safeAreaBar(edge: .top, spacing: 0) {
+                    panelBar(snapshot)
+                }
+                .scrollClipDisabled()
+                .scrollEdgeEffectStyle(.hard, for: .vertical)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            // AppKit needs the native scroller to render the safe-area edge effect.
-            .scrollIndicators(.automatic)
-            .safeAreaBar(edge: .top, spacing: 0) {
-                panelBar(snapshot)
-            }
-            .scrollClipDisabled()
-            .scrollEdgeEffectStyle(.hard, for: .vertical)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -204,11 +206,11 @@ struct CodeReviewPanel: View {
         .padding(.bottom, 6)
     }
 
-    /// Panes size to their full content height: the file list is the only
-    /// vertical scroller, diffs scroll horizontally within their pane.
-    private func paneHeight(for file: ChangedFile) -> CGFloat {
+    /// Panes size to their wrapped content height at the file list's width;
+    /// the file list is the only vertical scroller.
+    private func paneHeight(for file: ChangedFile, width: CGFloat) -> CGFloat {
         let rows = ReviewDocumentBuilder.bodyRows(file: file, diffs: model.diffs, presentation: model.presentation)
-        return max(ReviewDocumentBuilder.contentHeight(of: rows), 36)
+        return max(ReviewDiffLayout.layout(rows: rows, width: width, showWhitespace: model.showWhitespace).height, 36)
     }
 
     private func header(_ snapshot: ReviewSnapshot) -> some View {
@@ -242,7 +244,7 @@ struct CodeReviewPanel: View {
                         .fixedSize()
                 }
             }
-            .font(.system(size: 11, design: .monospaced))
+            .font(.system(size: 11))
             .help(totalsHelp(snapshot))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -419,7 +421,7 @@ private struct ReviewStatus: View {
                 .multilineTextAlignment(.center)
             if let detail, !detail.isEmpty {
                 Text(detail)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .multilineTextAlignment(.center)
                     .lineLimit(4)

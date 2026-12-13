@@ -243,7 +243,7 @@ private struct CommitDialog: View {
                 Text("−\(deletions)")
                     .foregroundStyle(AppColors.reviewDeletion)
             }
-            .font(.system(size: 12, weight: .medium, design: .monospaced))
+            .font(.system(size: 12, weight: .medium))
         }
     }
 
@@ -274,7 +274,7 @@ private struct CommitDialog: View {
                     Text("−\(deletions)")
                         .foregroundStyle(AppColors.reviewDeletion)
                 }
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 11))
             }
         }
         .padding(.vertical, 4)

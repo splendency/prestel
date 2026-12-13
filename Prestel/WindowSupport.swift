@@ -679,7 +679,7 @@ struct TerminalToolbarHeader: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(subtitle)
-                    .font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

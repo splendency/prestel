@@ -286,3 +286,56 @@ AI product and provider marks also use Lobe Icons (`@lobehub/icons-static-svg`),
 https://github.com/lobehub/lobe-icons
 
 Additional product vector assets are referenced from their respective official project or brand resources, including Command Code, Kilo Code, Aider, lazygit, OpenAI Codex, Devin, and Google Antigravity. Trademarks remain the property of their respective owners.
+
+The Default tab icon style bundles each program's own app icon or logo, drawn in the macOS app icon shape. The Claude, Codex, Cursor, Devin, Gemini and Google Antigravity icons come from their macOS apps. The others come from each project's official website or repository:
+
+- opencode: https://github.com/anomalyco/opencode
+- pi: https://github.com/earendil-works/pi
+- Cline: https://github.com/cline/cline
+- Command Code: https://commandcode.ai
+- Kilo Code: https://github.com/Kilo-Org/kilocode
+- Aider: https://github.com/Aider-AI/aider
+- GitHub and GitHub Copilot: https://github.com/primer/octicons
+- Amp: https://ampcode.com
+- goose: https://github.com/block/goose
+- Qwen Code: https://github.com/QwenLM/qwen-code
+- Kimi: https://github.com/MoonshotAI/Kimi-K2
+- OpenHands: https://github.com/OpenHands/OpenHands
+- Grok: https://grok.com
+- Mistral: https://mistral.ai
+- Neovim: https://github.com/neovim/neovim.github.io
+- Vim: https://github.com/vim/vim
+- GNU Emacs: https://github.com/emacs-mirror/emacs
+- Helix: https://github.com/helix-editor/helix
+- Git: https://git-scm.com
+- GitLab: https://github.com/gitlabhq/gitlabhq
+- lazygit: https://github.com/jesseduffield/lazygit
+- Node.js: https://github.com/nodejs/nodejs.org
+- npm: https://github.com/npm/logos
+- Bun: https://bun.sh
+- pnpm: https://github.com/pnpm/pnpm.io
+- Yarn: https://github.com/yarnpkg/assets
+- Python: https://github.com/python/cpython
+- PyPI: https://github.com/pypi/warehouse
+- pipx: https://github.com/pypa/pipx
+- uv: https://github.com/astral-sh/uv
+- Rust: https://github.com/rust-lang/rust-artwork
+- Go: https://github.com/golang/website
+- Ruby: https://github.com/ruby/www.ruby-lang.org
+- Java (Duke): https://github.com/openjdk/duke
+- .NET: https://github.com/dotnet/brand
+- Docker: https://github.com/docker
+- Kubernetes: https://github.com/kubernetes/kubernetes
+- Helm: https://github.com/helm/helm-www
+- Terraform: https://github.com/hashicorp/flight
+- Ansible: https://github.com/ansible
+- OpenBSD (ssh): https://github.com/openbsd
+- tmux: https://github.com/tmux/tmux
+- PostgreSQL: https://wiki.postgresql.org
+- MySQL: https://www.mysql.com
+- SQLite: https://github.com/sqlite/sqlite
+- Redis: https://github.com/redis
+- MongoDB: https://github.com/mongodb/mongo
+- htop: https://github.com/htop-dev/htop
+- curl: https://github.com/curl/curl-www
+- GNU (wget): https://www.gnu.org/graphics/heckert_gnu.html

@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import Foundation
 
 @MainActor
@@ -83,10 +84,8 @@ final class ReviewSelectionController {
             codeIndex += 1
             guard codeIndex >= bounds.fromRow && codeIndex <= bounds.toRow else { continue }
             let ns = line.text as NSString
-            if let range = utf16Range(fileID: fileID, comparison: comparison, row: codeIndex, lineLength: ns.length), range.length > 0 {
+            if let range = utf16Range(fileID: fileID, comparison: comparison, row: codeIndex, lineLength: ns.length) {
                 lines.append(ns.substring(with: range))
-            } else if bounds.fromRow != bounds.toRow || bounds.fromUTF16 != bounds.toUTF16 {
-                continue
             }
         }
         return lines.joined(separator: "\n")
@@ -276,6 +275,342 @@ enum ReviewDocumentBuilder {
         var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         if text.hasSuffix("\n") && lines.last == "" { lines.removeLast() }
         return lines
+    }
+}
+
+
+struct ReviewDiffVisualLine {
+    var range: NSRange
+    var x: CGFloat
+    var width: CGFloat
+    var lineIndex: Int
+}
+
+struct ReviewDiffWrappedCode {
+    var attributedText: NSAttributedString
+    var visualLines: [ReviewDiffVisualLine]
+}
+
+struct ReviewDiffChangeBlock {
+    var kind: DiffLineKind
+    var y: CGFloat
+    var height: CGFloat
+}
+
+struct ReviewDiffChangeRegion {
+    var y: CGFloat
+    var height: CGFloat
+    var blockRange: Range<Int>
+}
+
+/// Width-bound geometry for one diff document. `offsets` is row-indexed;
+/// wrapped code ranges are UTF-16 ranges in the original line text (the
+/// whitespace presentation substitutions are one-for-one UTF-16 units).
+struct ReviewDiffLayout {
+    let offsets: [CGFloat]
+    let heights: [CGFloat]
+    let height: CGFloat
+    let width: CGFloat
+    let gutterWidth: CGFloat
+    let markerSlotWidth: CGFloat
+    let codeStartX: CGFloat
+    let codeWidth: CGFloat
+    let changeBlocks: [ReviewDiffChangeBlock]
+    let changeRegions: [ReviewDiffChangeRegion]
+    let wrappedCode: [Int: ReviewDiffWrappedCode]
+
+    nonisolated(unsafe) static let codeFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    static let lineHeight: CGFloat = 18
+    static let textDrawingHeight: CGFloat = 16
+    static let hangingIndent: CGFloat = 14
+    static let markerWidth: CGFloat = 14
+    static let codeLeadingInset: CGFloat = 4
+    static let numberLeadingInset: CGFloat = 8
+    static let numberTrailingInset: CGFloat = 4
+    static let trailingInset: CGFloat = 8
+    static let blockCornerRadius: CGFloat = 8
+
+    init(rows: [ReviewDocumentRow], width: CGFloat, showWhitespace: Bool) {
+        let normalizedWidth = Self.normalizedWidth(width)
+        let gutter = Self.lineNumberGutterWidth(for: rows, font: Self.codeFont)
+        let codeStart = gutter + Self.markerWidth + Self.codeLeadingInset
+        let availableCodeWidth = max(normalizedWidth - codeStart - Self.trailingInset, 1)
+
+        var offsets: [CGFloat] = []
+        var heights: [CGFloat] = []
+        var wrapped: [Int: ReviewDiffWrappedCode] = [:]
+        var blocks: [ReviewDiffChangeBlock] = []
+        var regions: [ReviewDiffChangeRegion] = []
+        var activeKind: DiffLineKind?
+        var activeStartY: CGFloat = 0
+        var activeEndY: CGFloat = 0
+        var activeRegionStartY: CGFloat = 0
+        var activeRegionEndY: CGFloat = 0
+        var activeRegionStartBlockIndex = 0
+        var regionIsActive = false
+        var y: CGFloat = 0
+
+        func flushBlock() {
+            guard let kind = activeKind else { return }
+            blocks.append(ReviewDiffChangeBlock(kind: kind, y: activeStartY, height: activeEndY - activeStartY))
+            activeKind = nil
+        }
+
+        func flushRegion() {
+            guard regionIsActive else { return }
+            regions.append(ReviewDiffChangeRegion(
+                y: activeRegionStartY,
+                height: activeRegionEndY - activeRegionStartY,
+                blockRange: activeRegionStartBlockIndex..<blocks.count
+            ))
+            regionIsActive = false
+        }
+
+        offsets.reserveCapacity(rows.count)
+        heights.reserveCapacity(rows.count)
+        for (index, row) in rows.enumerated() {
+            offsets.append(y)
+            var rowHeight = ReviewDocumentBuilder.height(of: row)
+            if case .code(let line, _, _, _, _, _) = row {
+                let attributed = Self.makeAttributedCode(line: line, showWhitespace: showWhitespace)
+                let visualLines = Self.wrap(attributed: attributed, width: availableCodeWidth)
+                wrapped[index] = ReviewDiffWrappedCode(attributedText: attributed, visualLines: visualLines)
+                rowHeight = Self.lineHeight * CGFloat(visualLines.count)
+            }
+            heights.append(rowHeight)
+
+            if case .code(let line, _, _, _, _, _) = row,
+               line.kind == .addition || line.kind == .deletion {
+                if !regionIsActive {
+                    regionIsActive = true
+                    activeRegionStartY = y
+                    activeRegionStartBlockIndex = blocks.count
+                }
+                activeRegionEndY = y + rowHeight
+
+                if activeKind == line.kind {
+                    activeEndY = y + rowHeight
+                } else {
+                    flushBlock()
+                    activeKind = line.kind
+                    activeStartY = y
+                    activeEndY = y + rowHeight
+                }
+            } else {
+                flushBlock()
+                flushRegion()
+            }
+            y += rowHeight
+        }
+        flushBlock()
+        flushRegion()
+
+        self.offsets = offsets
+        self.heights = heights
+        self.height = y
+        self.width = normalizedWidth
+        self.gutterWidth = gutter
+        self.markerSlotWidth = gutter > 0 ? Self.markerWidth : 0
+        self.codeStartX = gutter > 0 ? codeStart : 0
+        self.codeWidth = availableCodeWidth
+        self.changeBlocks = blocks
+        self.changeRegions = regions
+        self.wrappedCode = wrapped
+    }
+
+    static func layout(rows: [ReviewDocumentRow], width: CGFloat, showWhitespace: Bool) -> ReviewDiffLayout {
+        ReviewDiffLayoutStore.shared.layout(rows: rows, width: width, showWhitespace: showWhitespace)
+    }
+
+    static func normalizedWidth(_ width: CGFloat) -> CGFloat {
+        (max(width, 1) * 2).rounded(.down) / 2
+    }
+
+    static func makeAttributedCode(line: DiffLine, showWhitespace: Bool) -> NSAttributedString {
+        var display = line.text
+        if showWhitespace {
+            display = display.replacingOccurrences(of: " ", with: "·").replacingOccurrences(of: "\t", with: "→")
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byClipping
+        return NSAttributedString(string: display, attributes: [
+            .font: codeFont,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph
+        ])
+    }
+
+    static func lineNumberGutterWidth(for rows: [ReviewDocumentRow], font: NSFont) -> CGFloat {
+        var maxNumber = 1
+        var sawCode = false
+        for row in rows {
+            if case .code(let line, _, _, _, _, _) = row {
+                sawCode = true
+                maxNumber = max(maxNumber, line.oldNumber ?? 1, line.newNumber ?? 1)
+            }
+        }
+        guard sawCode else { return 0 }
+        let digits = max(3, String(maxNumber).count)
+        return ceil(CGFloat(digits) * widestDigitWidth(font: font) + numberLeadingInset + numberTrailingInset)
+    }
+
+    static func widestDigitWidth(font: NSFont) -> CGFloat {
+        var width: CGFloat = 0
+        for digit in 0...9 {
+            width = max(width, (String(digit) as NSString).size(withAttributes: [.font: font]).width)
+        }
+        return max(width, 1)
+    }
+
+    static func wrap(attributed: NSAttributedString, width: CGFloat) -> [ReviewDiffVisualLine] {
+        let length = attributed.length
+        guard length > 0 else {
+            return [ReviewDiffVisualLine(range: NSRange(location: 0, length: 0), x: 0, width: 0, lineIndex: 0)]
+        }
+        let typesetter = CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
+        var lines: [ReviewDiffVisualLine] = []
+        var start = 0
+        while start < length {
+            let continuation = !lines.isEmpty
+            let available = max(1, width - (continuation ? hangingIndent : 0))
+            var count = min(CTTypesetterSuggestLineBreak(typesetter, start, Double(available)), length - start)
+            let suggestedRange = NSRange(location: start, length: count)
+            if count <= 0 || measureWidth(attributed, range: suggestedRange) > available + 0.5 {
+                count = clusterFittingLength(attributed: attributed, start: start, limit: length, width: available)
+            }
+            if count <= 0 {
+                count = min(1, length - start)
+            }
+            let range = NSRange(location: start, length: count)
+            lines.append(ReviewDiffVisualLine(
+                range: range,
+                x: continuation ? hangingIndent : 0,
+                width: measureWidth(attributed, range: range),
+                lineIndex: lines.count
+            ))
+            start = NSMaxRange(range)
+        }
+        return lines
+    }
+
+    static func measureWidth(_ attributed: NSAttributedString, range: NSRange) -> CGFloat {
+        guard range.length > 0, range.location >= 0, NSMaxRange(range) <= attributed.length else { return 0 }
+        guard let line = ctLine(attributed, range: range) else { return 0 }
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }
+
+    static func stringIndex(in attributed: NSAttributedString, range: NSRange, x: CGFloat) -> Int {
+        guard range.length > 0, let line = ctLine(attributed, range: range) else { return range.location }
+        let index = CTLineGetStringIndexForPosition(line, CGPoint(x: x, y: 0))
+        if index == kCFNotFound { return x <= 0 ? range.location : NSMaxRange(range) }
+        return min(max(range.location, range.location + index), NSMaxRange(range))
+    }
+
+    static func ctLine(_ attributed: NSAttributedString, range: NSRange) -> CTLine? {
+        guard range.length > 0, range.location >= 0, NSMaxRange(range) <= attributed.length else { return nil }
+        return CTLineCreateWithAttributedString(attributed.attributedSubstring(from: range) as CFAttributedString)
+    }
+
+    private static func clusterFittingLength(attributed: NSAttributedString, start: Int, limit: Int, width: CGFloat) -> Int {
+        let string = attributed.string as NSString
+        var ends: [Int] = []
+        var cursor = start
+        while cursor < limit {
+            let next = NSMaxRange(string.rangeOfComposedCharacterSequence(at: cursor))
+            guard next > cursor else { break }
+            ends.append(next)
+            cursor = next
+        }
+        guard let firstEnd = ends.first else { return 0 }
+        let firstLength = firstEnd - start
+        if measureWidth(attributed, range: NSRange(location: start, length: firstLength)) >= width {
+            return firstLength
+        }
+        var low = 1
+        var high = ends.count
+        var best = 1
+        while low <= high {
+            let middle = (low + high) / 2
+            let length = ends[middle - 1] - start
+            if measureWidth(attributed, range: NSRange(location: start, length: length)) <= width {
+                best = middle
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
+        }
+        return ends[best - 1] - start
+    }
+
+    func rowIndex(atY y: CGFloat) -> Int? {
+        guard y >= 0, y < height, !heights.isEmpty else { return nil }
+        var low = 0
+        var high = heights.count
+        while low < high {
+            let middle = (low + high) / 2
+            let minY = offsets[middle]
+            let maxY = minY + heights[middle]
+            if y < minY {
+                high = middle
+            } else if y >= maxY {
+                low = middle + 1
+            } else {
+                return middle
+            }
+        }
+        return nil
+    }
+
+    func rowIndexesIntersecting(_ rect: NSRect) -> Range<Int> {
+        guard !heights.isEmpty, rect.maxY > 0, rect.minY < height else { return 0..<0 }
+        let startY = max(rect.minY, 0)
+        let start = rowIndex(atY: startY) ?? 0
+        var end = start
+        let limit = min(rect.maxY, height)
+        while end < heights.count, offsets[end] < limit {
+            end += 1
+        }
+        return start..<max(start, end)
+    }
+}
+
+private final class ReviewDiffLayoutStore: @unchecked Sendable {
+    struct Key: Hashable {
+        var rows: [ReviewDocumentRow]
+        var width: CGFloat
+        var showWhitespace: Bool
+    }
+
+    static let shared = ReviewDiffLayoutStore()
+
+    private let lock = NSLock()
+    private var entries: [Key: ReviewDiffLayout] = [:]
+    private var order: [Key] = []
+
+    func layout(rows: [ReviewDocumentRow], width: CGFloat, showWhitespace: Bool) -> ReviewDiffLayout {
+        let key = Key(rows: rows, width: ReviewDiffLayout.normalizedWidth(width), showWhitespace: showWhitespace)
+        lock.lock()
+        if let cached = entries[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let layout = ReviewDiffLayout(rows: rows, width: key.width, showWhitespace: showWhitespace)
+        lock.lock()
+        if entries[key] == nil {
+            order.append(key)
+        }
+        entries[key] = layout
+        if order.count > 96 {
+            let remove = order.prefix(32)
+            for old in remove {
+                entries.removeValue(forKey: old)
+            }
+            order.removeFirst(32)
+        }
+        lock.unlock()
+        return layout
     }
 }
 

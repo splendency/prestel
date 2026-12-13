@@ -346,7 +346,7 @@ struct TerminalFindBar: View {
             .frame(width: metrics.fieldWidth)
             .accessibilityLabel("Find in terminal")
             Text(TerminalFindMatcher.counter(index: find.index, total: find.total))
-                .font(.system(size: 11).monospacedDigit())
+                .font(.system(size: 11))
                 .foregroundStyle(Color.primary.opacity(0.55))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
