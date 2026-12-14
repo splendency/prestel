@@ -13,6 +13,7 @@
 		A10000000000000000000004 /* SearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SearchField.swift */; };
 		A1000000000000000000F001 /* TerminalFind.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F001 /* TerminalFind.swift */; };
 		A10000000000000000000005 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* SidebarView.swift */; };
+		A1000000000000000000F300 /* SoftScrollEdgeEffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F300 /* SoftScrollEdgeEffectView.swift */; };
 		A1000000000000000000F201 /* SidebarFooter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F201 /* SidebarFooter.swift */; };
 		A1000000000000000000F202 /* SidebarSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F202 /* SidebarSections.swift */; };
 		A10000000000000000000006 /* ChromeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* ChromeView.swift */; };
@@ -60,6 +61,7 @@
 		A1000000000000000000F103 /* ShellIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F103 /* ShellIntegrationTests.swift */; };
 		A1000000000000000000F108 /* TerminalProgramsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F108 /* TerminalProgramsTests.swift */; };
 		A1000000000000000000F110 /* TerminalIcons in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F110 /* TerminalIcons */; };
+		A1000000000000000000F111 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F111 /* Fonts */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +81,7 @@
 		A20000000000000000000004 /* SearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchField.swift; sourceTree = "<group>"; };
 		A2000000000000000000F001 /* TerminalFind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalFind.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		A2000000000000000000F300 /* SoftScrollEdgeEffectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftScrollEdgeEffectView.swift; sourceTree = "<group>"; };
 		A2000000000000000000F201 /* SidebarFooter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarFooter.swift; sourceTree = "<group>"; };
 		A2000000000000000000F202 /* SidebarSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarSections.swift; sourceTree = "<group>"; };
 		A20000000000000000000006 /* ChromeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeView.swift; sourceTree = "<group>"; };
@@ -128,6 +131,7 @@
 		A2000000000000000000F104 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A2000000000000000000F105 /* Prestel.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Prestel.entitlements; sourceTree = "<group>"; };
 		A2000000000000000000F110 /* TerminalIcons */ = {isa = PBXFileReference; lastKnownFileType = folder; path = TerminalIcons; sourceTree = "<group>"; };
+		A2000000000000000000F111 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -172,6 +176,7 @@
 				A20000000000000000000004 /* SearchField.swift */,
 				A2000000000000000000F001 /* TerminalFind.swift */,
 				A20000000000000000000005 /* SidebarView.swift */,
+				A2000000000000000000F300 /* SoftScrollEdgeEffectView.swift */,
 				A2000000000000000000F201 /* SidebarFooter.swift */,
 				A2000000000000000000F202 /* SidebarSections.swift */,
 				A20000000000000000000006 /* ChromeView.swift */,
@@ -192,6 +197,7 @@
 				A2000000000000000000F106 /* TerminalPrograms.swift */,
 				A2000000000000000000F107 /* TerminalProgramIcons.swift */,
 				A2000000000000000000F110 /* TerminalIcons */,
+				A2000000000000000000F111 /* Fonts */,
 				A2000000000000000000F104 /* Info.plist */,
 				A2000000000000000000F105 /* Prestel.entitlements */,
 				A50000000000000000000005 /* Review */,
@@ -338,6 +344,7 @@
 				A10000000000000000000031 /* THIRD_PARTY_NOTICES.md in Resources */,
 				A10000000000000000000033 /* Assets.xcassets in Resources */,
 				A1000000000000000000F110 /* TerminalIcons in Resources */,
+				A1000000000000000000F111 /* Fonts in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -354,6 +361,7 @@
 				A10000000000000000000004 /* SearchField.swift in Sources */,
 				A1000000000000000000F001 /* TerminalFind.swift in Sources */,
 				A10000000000000000000005 /* SidebarView.swift in Sources */,
+				A1000000000000000000F300 /* SoftScrollEdgeEffectView.swift in Sources */,
 				A1000000000000000000F201 /* SidebarFooter.swift in Sources */,
 				A1000000000000000000F202 /* SidebarSections.swift in Sources */,
 				A10000000000000000000006 /* ChromeView.swift in Sources */,

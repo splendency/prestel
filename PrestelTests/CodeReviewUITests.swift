@@ -6,6 +6,104 @@ import Testing
 @Suite
 @MainActor
 struct CodeReviewUITests {
+    @Test func progressiveScrollRadiusMirrorsAtEachEdge() throws {
+        for scale: CGFloat in [1, 2] {
+            func radiusSamples(atTop: Bool) throws -> [UInt8] {
+                let image = try #require(EdgeBackdrop.radiusMask(height: 84, scale: scale, atTop: atTop))
+                let data = try #require(image.dataProvider?.data)
+                let bytes = try #require(CFDataGetBytePtr(data))
+                return (0..<image.height).map { bytes[$0 * image.bytesPerRow + 3] }
+            }
+            let samples = try radiusSamples(atTop: true)
+            let bottom = try radiusSamples(atTop: false)
+            let span = Int(84 * scale)
+            #expect(samples == Array(bottom.reversed()))
+            #expect(samples[0] >= 253)
+            #expect(samples.last == 0)
+            #expect(Set(samples).count > span / 2)
+            #expect(zip(samples, samples.dropFirst()).allSatisfy { abs(Int($0) - Int($1)) < 8 })
+        }
+    }
+
+    @Test(arguments: [CGFloat(180), CGFloat(310), CGFloat(1800)])
+    func progressiveScrollEdgesFollowVisibleContent(contentHeight: CGFloat) async throws {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else { return }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 450),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: ScrollView {
+            Color.blue.frame(height: contentHeight).progressiveScrollContent()
+        }
+        .softScrollBar(.top) { Color.clear.frame(height: 84) }
+        .softScrollBar(.bottom) { Color.clear.frame(height: 56) }
+        .ignoresSafeArea())
+        window.contentView = host
+        func descendants<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+            (view as? T).map { [$0] } ?? view.subviews.flatMap { descendants(type, in: $0) }
+        }
+        host.layoutSubtreeIfNeeded()
+        let list = try #require(descendants(NSScrollView.self, in: host).first)
+        try await Task.sleep(for: .milliseconds(40))
+        host.layoutSubtreeIfNeeded()
+        let mask = try #require(list.layer?.mask as? CAGradientLayer)
+        #expect(list.layer?.filters?.isEmpty ?? true)
+        let strips = descendants(EdgeBackdrop.self, in: host)
+        #expect(strips.map { $0.frame.height }.sorted() == [56, 84])
+        let filters = strips.compactMap { $0.layer?.filters?.first as? NSObject }
+        #expect(filters.count == 2)
+        for strip in strips {
+            let layer = try #require(strip.layer)
+            #expect(!layer.isOpaque)
+            #expect(layer.backgroundColor?.alpha == 0)
+            let sides = try #require(layer.mask as? CAGradientLayer)
+            let coverage = try #require(sides.colors as? [CGColor])
+            #expect(coverage.map(\.alpha) == [0, 1, 1, 0])
+            #expect(sides.frame == strip.bounds)
+        }
+        let colors = try #require(mask.colors as? [CGColor])
+        #expect(colors.first?.alpha == 0.22)
+        #expect(colors.last?.alpha == 0.22)
+        #expect(colors[32].alpha == 1 && colors[33].alpha == 1)
+        let stops = try #require(mask.locations)
+        #expect(stops.count == 66)
+        #expect(abs(stops[32].doubleValue * 450 - 84) < 0.01)
+        #expect(abs(stops[33].doubleValue * 450 - 394) < 0.01)
+        for filter in filters {
+            #expect(filter.value(forKey: "inputMaskImage") != nil)
+        }
+        let end = max(-84, contentHeight - 394)
+        for offset: CGFloat in [-84, -150, -15, end, end + 90, -84] {
+            // Bypass normal scroll clamping to exercise both elastic extremes.
+            list.contentView.setBoundsOrigin(NSPoint(x: 0, y: offset))
+            list.reflectScrolledClipView(list.contentView)
+            try await Task.sleep(for: .milliseconds(20))
+            host.layoutSubtreeIfNeeded()
+            #expect(list.layer?.mask === mask)
+            #expect(mask.frame == list.bounds)
+            #expect(list.layer?.filters?.isEmpty ?? true)
+            for (strip, original) in zip(strips, filters) {
+                #expect((strip.layer?.filters?.first as? NSObject) === original)
+            }
+        }
+        window.setContentSize(NSSize(width: 250, height: 520))
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(mask.frame == list.bounds)
+        #expect(list.layer?.filters?.isEmpty ?? true)
+        #expect(strips.allSatisfy { $0.frame.width == list.bounds.width })
+        #expect(list.contentView.layer?.filters?.isEmpty ?? true)
+    }
+
+    @Test func bundledJetBrainsMonoResolvesForTerminalAndReviewCode() {
+        let terminalFont = TerminalFontSize.font()
+        #expect(terminalFont.fontName == "JetBrainsMono-Regular")
+        #expect(ReviewDiffLayout.codeFont.fontName == "JetBrainsMono-Regular")
+        #expect(NSFontManager.shared.convert(terminalFont, toHaveTrait: [.boldFontMask]).fontName == "JetBrainsMono-Bold")
+        #expect(NSFontManager.shared.convert(terminalFont, toHaveTrait: [.italicFontMask]).fontName == "JetBrainsMono-Italic")
+        #expect(NSFontManager.shared.convert(terminalFont, toHaveTrait: [.boldFontMask, .italicFontMask]).fontName == "JetBrainsMono-BoldItalic")
+    }
+
     @Test func layoutMatchesFourPanelCombinationsAtBaseline() {
         let closed = ShellLayout.resolve(.init(windowWidth: 960, sidebarVisible: false, reviewVisible: false, preferredSidebarWidth: 172, preferredReviewWidth: 420))
         #expect(closed.terminalWidth == 940)
@@ -669,6 +767,61 @@ struct CodeReviewUITests {
         #expect(pane.stickyGutterFrame.minX == 0)
     }
 
+    @Test func preparerBuildsCompleteLayoutOffMainAndHonoursCancellation() async throws {
+        let file = wideDiffFile()
+        var lines: [DiffLine] = []
+        var newText = ""
+        for index in 0..<5000 {
+            let text = "let wrappedValue\(index) = \"\(String(repeating: "abcdefghij", count: 30))\";"
+            lines.append(DiffLine(kind: .addition, oldNumber: nil, newNumber: index + 1, text: text, missingNewline: false))
+            newText += text + "\n"
+        }
+        let hunk = DiffHunk(oldStart: 0, oldCount: 0, newStart: 1, newCount: 5000, header: "@@", lines: lines)
+        let source = SourceSnapshot(identity: "new", text: newText, data: Data(newText.utf8), isBinary: false, hasTrailingNewline: true, exceedsBudget: false)
+        let empty = SourceSnapshot(identity: "old", text: "", data: Data(), isBinary: false, hasTrailingNewline: false, exceedsBudget: false)
+        let diff = FileDiff(
+            fileID: file.id,
+            comparison: .unstaged,
+            revision: "rev",
+            hunks: [hunk],
+            oldSource: empty,
+            newSource: source,
+            limitation: .none,
+            patchText: "",
+            additions: 5000,
+            deletions: 0
+        )
+        let preparer = ReviewDocumentPreparer()
+        async let built = preparer.prepare(file: file, diffs: [reviewDiffKey(file.id, .unstaged): diff], revealed: [], width: 300, showWhitespace: false)
+        let document = try #require(await built)
+        let codeRows = document.rows.filter(\.isCode)
+        #expect(codeRows.count == 5000)
+        #expect(document.layout.height > 90_000)
+        let firstIndex = document.rows.firstIndex(where: \.isCode)!
+        let lastIndex = document.rows.lastIndex(where: \.isCode)!
+        let firstWrapped = try #require(document.layout.wrappedCode[firstIndex])
+        let lastWrapped = try #require(document.layout.wrappedCode[lastIndex])
+        #expect(firstWrapped.visualLines.count > 1)
+        #expect(firstWrapped.visualLines.first?.range.location == 0)
+        #expect(lastWrapped.visualLines.count > 1)
+        #expect(lastWrapped.visualLines.first?.range.location == 0)
+        if case .code(let firstLine, _, _, _, _, _) = document.rows[firstIndex],
+           case .code(let lastLine, _, _, _, _, _) = document.rows[lastIndex] {
+            #expect(firstLine.newNumber == 1)
+            #expect(lastLine.newNumber == 5000)
+            let combined = (firstWrapped.visualLines.reduce(0) { $0 + $1.range.length })
+            #expect(combined == (firstLine.text as NSString).length)
+        } else {
+            Issue.record("expected code rows")
+        }
+
+        let cancelled = Task { @MainActor in
+            await preparer.prepare(file: file, diffs: [reviewDiffKey(file.id, .unstaged): diff], revealed: [], width: 300, showWhitespace: false)
+        }
+        cancelled.cancel()
+        #expect(await cancelled.value == nil)
+    }
+
     @Test func reviewListPreservesTopOverscrollDuringLayout() async throws {
         let repo = try makeTemporaryGitRepository()
         defer { try? FileManager.default.removeItem(at: repo) }
@@ -685,11 +838,10 @@ struct CodeReviewUITests {
         model.bind(visible: true, windowID: UUID(), session: session)
         defer { model.bind(visible: false, windowID: UUID(), session: session) }
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
-        while (model.loadState != .ready || model.diffs.count != 24), ContinuousClock.now < deadline {
+        while model.loadState != .ready, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(model.loadState == .ready)
-        #expect(model.diffs.count == 24)
 
         let host = NSHostingView(rootView: CodeReviewPanel(model: model, visible: true))
         let window = NSWindow(
@@ -700,13 +852,23 @@ struct CodeReviewUITests {
         defer { window.close() }
         window.contentView = host
         host.layoutSubtreeIfNeeded()
+        while model.diffs.count != 24, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            host.layoutSubtreeIfNeeded()
+        }
+        #expect(model.diffs.count == 24)
+        func diffPanes(in view: NSView) -> [ReviewDiffPane] {
+            (view as? ReviewDiffPane).map { [$0] } ?? view.subviews.flatMap { diffPanes(in: $0) }
+        }
+        while diffPanes(in: host).count != 24, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            host.layoutSubtreeIfNeeded()
+        }
+        #expect(diffPanes(in: host).count == 24)
         try await Task.sleep(for: .milliseconds(100))
         host.layoutSubtreeIfNeeded()
         func scrollViews(in view: NSView) -> [NSScrollView] {
             (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews(in: $0) }
-        }
-        func diffPanes(in view: NSView) -> [ReviewDiffPane] {
-            (view as? ReviewDiffPane).map { [$0] } ?? view.subviews.flatMap { diffPanes(in: $0) }
         }
         let list = try #require(scrollViews(in: host).first)
         #expect((list.documentView?.frame.height ?? 0) > list.bounds.height * 3)

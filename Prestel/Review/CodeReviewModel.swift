@@ -7,7 +7,11 @@ import SwiftUI
 final class CodeReviewModel: ObservableObject {
     @Published private(set) var loadState: ReviewLoadState = .hidden
     @Published private(set) var snapshot: ReviewSnapshot?
-    @Published private(set) var diffs: [String: FileDiff] = [:]
+    @Published private(set) var diffs: [String: FileDiff] = [:] {
+        didSet { if diffs.isEmpty { preparedDocuments = [:] } }
+    }
+    /// Lazy cards are rebuilt while scrolling; painting their last document at once keeps the list from jumping.
+    private var preparedDocuments: [String: (key: DocumentKey, document: PreparedReviewDocument)] = [:]
     @Published private(set) var highlights: [String: HighlightedSource] = [:]
     @Published var presentation = ReviewPresentationState()
     @Published var diagnostic: String?
@@ -25,14 +29,35 @@ final class CodeReviewModel: ObservableObject {
     private var safetyTask: Task<Void, Never>?
     private var stagingTask: Task<Void, Never>?
     private var stagingGeneration: UInt64 = 0
-    private var pendingStagingCount = 0
+    @Published private var pendingStagingCount = 0
     private var presentationCache: [RepositoryKey: ReviewPresentationState] = [:]
     private var lastDirectory: String?
     private var lastSessionID: UUID?
     private var activeKey: RepositoryKey?
     private var expandByDefault: Bool
     private var appearanceGeneration: UInt64 = 0
-    private var largeLoadIDs: Set<String> = []
+    @Published private(set) var largeLoadIDs: Set<String> = []
+    private let preparer = ReviewDocumentPreparer()
+
+    struct BodyRequest: Equatable {
+        let file: ChangedFile
+        let generation: UInt64?
+        let large: Set<FileComparisonKind>
+    }
+
+    struct DocumentKey: Equatable, Hashable {
+        let repo: RepositoryKey?
+        let file: ChangedFile
+        let revisions: [String?]
+        let width: CGFloat
+        let revealed: Set<Int>
+        let whitespace: Bool
+
+        func sameContent(as other: DocumentKey) -> Bool {
+            repo == other.repo && file == other.file && revisions == other.revisions
+        }
+    }
+
     var onFocusReview: (() -> Void)?
     var onRestoreTerminalFocus: (() -> Void)?
 
@@ -54,7 +79,11 @@ final class CodeReviewModel: ObservableObject {
         }
     }
 
-    var showWhitespace = false
+    @Published var showWhitespace = false
+    @Published var hidesFilesWithoutDiffs = UserDefaults.standard.bool(forKey: "reviewHideFilesWithoutDiffs") {
+        didSet { UserDefaults.standard.set(hidesFilesWithoutDiffs, forKey: "reviewHideFilesWithoutDiffs") }
+    }
+    private var visibleFilesCache: (source: [ChangedFile], filter: ReviewFilter, hides: Bool, files: [ChangedFile])?
     @Published var commitDraft: CommitDraft?
     private var commitGeneration = 0
     private var commitDraftTask: Task<Void, Never>?
@@ -103,6 +132,7 @@ final class CodeReviewModel: ObservableObject {
             diffs = [:]
             highlights = [:]
             diagnostic = nil
+            largeLoadIDs = []
             watcher.stopAll()
             activeKey = nil
             if commitDraft?.isCommitting != true {
@@ -132,25 +162,27 @@ final class CodeReviewModel: ObservableObject {
         } else {
             presentation.expandedFileIDs.insert(fileID)
             presentation.collapsedFileIDs.remove(fileID)
-            loadBodies(for: fileID)
         }
     }
 
     func expandAll() {
         guard let snapshot else { return }
-        presentation.collapsedFileIDs.removeAll()
+        var next = presentation
+        next.collapsedFileIDs.removeAll()
         for file in visibleFiles(in: snapshot) where file.kind != .conflicted {
             if shouldKeepCollapsed(file) { continue }
-            presentation.expandedFileIDs.insert(file.id)
-            loadBodies(for: file.id)
+            next.expandedFileIDs.insert(file.id)
         }
+        presentation = next
     }
 
     func collapseAll() {
-        presentation.expandedFileIDs.removeAll()
+        var next = presentation
+        next.expandedFileIDs.removeAll()
         if let snapshot {
-            presentation.collapsedFileIDs = Set(snapshot.files.map(\.id))
+            next.collapsedFileIDs = Set(snapshot.files.map(\.id))
         }
+        presentation = next
     }
 
     func setFilter(_ filter: ReviewFilter) {
@@ -159,7 +191,6 @@ final class CodeReviewModel: ObservableObject {
 
     func loadLargeDiff(fileID: String, comparison: FileComparisonKind) {
         largeLoadIDs.insert("\(fileID):\(comparison.rawValue)")
-        loadBodies(for: fileID, forceLarge: true)
     }
 
     func revealContext(fileID: String, hunkIndex: Int) {
@@ -393,9 +424,6 @@ final class CodeReviewModel: ObservableObject {
                 }
                 diagnostic = loaded.diagnostic
                 applyDefaultExpansion(loaded)
-                for fileID in presentation.expandedFileIDs {
-                    loadBodies(for: fileID)
-                }
             }
         } catch is CancellationError {
             return
@@ -672,11 +700,25 @@ final class CodeReviewModel: ObservableObject {
         }
     }
 
+    /// Files without a diff go last, or are dropped when hidden. Cached because the panel body calls this on every change.
     func visibleFiles(in snapshot: ReviewSnapshot) -> [ChangedFile] {
-        snapshot.files.filter { $0.matches(presentation.filter) }
+        let filter = presentation.filter
+        if let cache = visibleFilesCache, cache.filter == filter, cache.hides == hidesFilesWithoutDiffs, cache.source == snapshot.files {
+            return cache.files
+        }
+        let matching = filter == .all ? snapshot.files : snapshot.files.filter { $0.matches(filter) }
+        var files = matching.filter(\.hasReviewBody)
+        if !hidesFilesWithoutDiffs {
+            files += matching.filter { !$0.hasReviewBody }
+        }
+        visibleFilesCache = (snapshot.files, filter, hidesFilesWithoutDiffs, files)
+        return files
     }
 
     func filteredTotals(in snapshot: ReviewSnapshot) -> (additions: Int, deletions: Int, count: Int) {
+        if presentation.filter == .all {
+            return (snapshot.additions, snapshot.deletions, visibleFiles(in: snapshot).count)
+        }
         let files = visibleFiles(in: snapshot)
         return (
             files.reduce(0) { $0 + $1.additions },
@@ -739,6 +781,7 @@ final class CodeReviewModel: ObservableObject {
         lastDirectory = nil
         diffs = [:]
         highlights = [:]
+        largeLoadIDs = []
         isRefreshing = false
         if commitDraft?.isCommitting != true {
             commitDraftTask?.cancel()
@@ -772,6 +815,7 @@ final class CodeReviewModel: ObservableObject {
                 activeKey = key
                 diffs = [:]
                 highlights = [:]
+                largeLoadIDs = []
                 commitDraftTask?.cancel()
                 commitGeneration += 1
                 commitDraft = nil
@@ -792,9 +836,6 @@ final class CodeReviewModel: ObservableObject {
                 }
                 diagnostic = loaded.diagnostic
                 applyDefaultExpansion(loaded)
-                for fileID in presentation.expandedFileIDs {
-                    loadBodies(for: fileID)
-                }
             }
             isRefreshing = false
             startWatching(key)
@@ -859,45 +900,153 @@ final class CodeReviewModel: ObservableObject {
         withTransaction(transaction, body)
     }
 
-    private func loadBodies(for fileID: String, forceLarge: Bool = false) {
-        guard let snapshot, let file = snapshot.files.first(where: { $0.id == fileID }) else { return }
+    func bodyRequest(for file: ChangedFile) -> BodyRequest {
+        var generation: UInt64?
+        if loadState == .ready,
+           let snapshot,
+           snapshot.revision.key == activeKey,
+           pendingStagingCount == 0 {
+            generation = snapshot.revision.generation
+        }
+        let large = Set(file.comparisons.map(\.kind).filter { largeLoadIDs.contains("\(file.id):\($0.rawValue)") })
+        return BodyRequest(file: file, generation: generation, large: large)
+    }
+
+    func loadBodies(for file: ChangedFile) async {
+        let request = bodyRequest(for: file)
+        guard let generation = request.generation else { return }
+        guard let snapshot, snapshot.revision.key == activeKey else { return }
+        guard presentation.expandedFileIDs.contains(file.id) else { return }
+        guard !Task.isCancelled else { return }
         let key = snapshot.revision.key
-        let generation = snapshot.revision.generation
         let contextGeneration = context?.generation
-        Task { [weak self] in
-            guard let self else { return }
-            for comparison in file.comparisons {
-                let diffKey = reviewDiffKey(fileID, comparison.kind)
-                if self.diffs[diffKey] != nil, !forceLarge { continue }
-                do {
-                    let diff = try await self.service.loadComparison(
-                        for: key,
-                        file: file,
-                        comparison: comparison,
-                        generation: generation,
-                        loadLarge: forceLarge || self.largeLoadIDs.contains("\(fileID):\(comparison.kind.rawValue)")
-                    )
-                    guard self.context?.generation == contextGeneration else { return }
-                    self.diffs[diffKey] = diff
-                    self.highlight(diff, key: diffKey)
-                } catch is CancellationError {
-                    return
-                } catch GitRunnerError.cancelled {
-                    return
-                } catch GitReviewServiceError.sourceMismatch {
-                    self.refresh(userInitiated: false)
-                    return
-                } catch {
-                    self.diagnostic = error.localizedDescription
+        let current = {
+            !Task.isCancelled
+                && self.context?.generation == contextGeneration
+                && self.presentation.expandedFileIDs.contains(file.id)
+                && self.bodyRequest(for: file) == request
+        }
+        for comparison in file.comparisons {
+            guard current() else { return }
+            let diffKey = reviewDiffKey(file.id, comparison.kind)
+            let wantsLarge = request.large.contains(comparison.kind)
+            if let cached = diffs[diffKey] {
+                let deferred: Bool
+                if case .large = cached.limitation {
+                    deferred = true
+                } else {
+                    deferred = false
                 }
+                if !(wantsLarge && deferred) {
+                    recoverHighlight(for: cached, key: diffKey)
+                    continue
+                }
+            }
+            do {
+                let diff = try await service.loadComparison(
+                    for: key,
+                    file: file,
+                    comparison: comparison,
+                    generation: generation,
+                    loadLarge: wantsLarge
+                )
+                guard current() else { return }
+                self.diffs[diffKey] = diff
+                self.highlight(diff, key: diffKey)
+            } catch is CancellationError {
+                return
+            } catch GitRunnerError.cancelled {
+                return
+            } catch GitReviewServiceError.sourceMismatch {
+                guard current() else { return }
+                self.refresh(userInitiated: false)
+                return
+            } catch {
+                guard current() else { return }
+                self.diagnostic = error.localizedDescription
             }
         }
     }
 
+    private func recoverHighlight(for diff: FileDiff, key: String) {
+        if diff.oldSource != nil, highlights["old:\(key)"] == nil {
+            highlight(diff, key: key)
+            return
+        }
+        if diff.newSource != nil, highlights["new:\(key)"] == nil {
+            highlight(diff, key: key)
+        }
+    }
+
+    func diffRevisions(for file: ChangedFile) -> [String?] {
+        file.comparisons.map { comparison in
+            guard let diff = diffs[reviewDiffKey(file.id, comparison.kind)] else { return nil }
+            if case .large = diff.limitation {
+                return "\(diff.revision)|deferred"
+            }
+            return diff.revision
+        }
+    }
+
+    func documentKey(for file: ChangedFile, width: CGFloat) -> DocumentKey {
+        DocumentKey(
+            repo: activeKey,
+            file: file,
+            revisions: diffRevisions(for: file),
+            width: ReviewDiffLayout.normalizedWidth(width),
+            revealed: presentation.revealedContext[file.id] ?? [],
+            whitespace: showWhitespace
+        )
+    }
+
+    func prepareDocument(_ key: DocumentKey) async -> PreparedReviewDocument? {
+        func stillCurrent() -> Bool {
+            loadState == .ready
+                && presentation.expandedFileIDs.contains(key.file.id)
+                && key == documentKey(for: key.file, width: key.width)
+        }
+        guard stillCurrent() else { return nil }
+        guard !key.revisions.contains(nil) else { return nil }
+        if let cached = cachedDocument(key) { return cached }
+        var fileDiffs: [String: FileDiff] = [:]
+        for comparison in key.file.comparisons {
+            let diffKey = reviewDiffKey(key.file.id, comparison.kind)
+            if let diff = diffs[diffKey] {
+                fileDiffs[diffKey] = diff
+            }
+        }
+        let document = await preparer.prepare(
+            file: key.file,
+            diffs: fileDiffs,
+            revealed: key.revealed,
+            width: key.width,
+            showWhitespace: key.whitespace
+        )
+        guard let document, !Task.isCancelled else { return nil }
+        guard stillCurrent() else { return nil }
+        // shortcut: drops every cached document past 300 files, fine unless huge lists scroll back a long way.
+        if preparedDocuments.count >= 300 { preparedDocuments = [:] }
+        preparedDocuments[key.file.id] = (key, document)
+        return document
+    }
+
+    func cachedDocument(_ key: DocumentKey) -> PreparedReviewDocument? {
+        guard let cached = preparedDocuments[key.file.id], cached.key == key else { return nil }
+        return cached.document
+    }
+
     private func highlight(_ diff: FileDiff, key: String) {
         let generation = appearanceGeneration
+        let contextGeneration = context?.generation
         Task { [weak self] in
             guard let self else { return }
+            let stillCurrent = { () -> Bool in
+                guard self.appearanceGeneration == generation else { return false }
+                guard self.context?.generation == contextGeneration else { return false }
+                guard self.loadState != .hidden else { return false }
+                guard self.diffs[key]?.revision == diff.revision else { return false }
+                return true
+            }
             if let old = diff.oldSource {
                 let highlighted = await self.highlighter.highlight(
                     snapshot: old,
@@ -905,7 +1054,7 @@ final class CodeReviewModel: ObservableObject {
                     dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
                     appearanceGeneration: generation
                 )
-                guard self.appearanceGeneration == generation else { return }
+                guard stillCurrent() else { return }
                 if let highlighted {
                     self.highlights["old:\(key)"] = highlighted
                 }
@@ -917,7 +1066,7 @@ final class CodeReviewModel: ObservableObject {
                     dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
                     appearanceGeneration: generation
                 )
-                guard self.appearanceGeneration == generation else { return }
+                guard stillCurrent() else { return }
                 if let highlighted {
                     self.highlights["new:\(key)"] = highlighted
                 }
@@ -975,18 +1124,25 @@ final class CodeReviewModel: ObservableObject {
     }
 
     private func applyDefaultExpansion(_ snapshot: ReviewSnapshot) {
+        guard expandByDefault else { return }
+        var next = presentation
+        var changed = false
         for file in snapshot.files {
-            if presentation.collapsedFileIDs.contains(file.id) || presentation.expandedFileIDs.contains(file.id) {
+            if next.collapsedFileIDs.contains(file.id) || next.expandedFileIDs.contains(file.id) {
                 continue
             }
-            if expandByDefault, !shouldKeepCollapsed(file) {
-                presentation.expandedFileIDs.insert(file.id)
+            if !shouldKeepCollapsed(file) {
+                next.expandedFileIDs.insert(file.id)
+                changed = true
             }
+        }
+        if changed {
+            presentation = next
         }
     }
 
     private func shouldKeepCollapsed(_ file: ChangedFile) -> Bool {
-        file.hasBinaryComparison || file.kind == .submodule || file.additions + file.deletions > ReviewBudgets.automaticChangedLines
+        !file.hasReviewBody || file.hasBinaryComparison || file.kind == .submodule || file.additions + file.deletions > ReviewBudgets.automaticChangedLines
     }
 
     private static func commitNotice(_ error: Error) -> String {

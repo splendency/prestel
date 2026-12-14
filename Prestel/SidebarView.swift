@@ -39,7 +39,8 @@ struct SidebarView: View {
                     gitStats: gitStats
                 )
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, ShellMetrics.sidebarInset)
+                    .padding(.bottom, ShellMetrics.sidebarInset)
+                    .progressiveScrollContent()
                     .allowsHitTesting(showsActivity)
             } else {
                 tabList
@@ -48,26 +49,23 @@ struct SidebarView: View {
         }
         .environment(\.sidebarRowNamespace, rowSpace)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: showsActivity)
-        // AppKit needs the native scroller to render the safe-area edge effect.
         .scrollIndicators(.automatic)
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .softScrollBar(.top) {
             SidebarSearchField(text: $model.searchText)
                 .frame(height: ShellMetrics.searchHeight)
                 .padding(.horizontal, ShellMetrics.sidebarInset)
                 .frame(width: width)
-                .padding(.top, 42)
+                .padding(.top, ShellMetrics.searchTop)
                 .padding(.bottom, ShellMetrics.sidebarInset)
                 .focused($focusedTarget, equals: .search)
         }
-        .safeAreaBar(edge: .bottom, spacing: 0) {
+        .softScrollBar(.bottom) {
             SidebarFooter(model: model, width: rowWidth)
                 .padding(.horizontal, ShellMetrics.sidebarInset)
                 .padding(.top, ShellMetrics.sidebarInset)
                 .padding(.bottom, ShellMetrics.sidebarInset)
                 .frame(width: width)
         }
-        .scrollClipDisabled()
-        .scrollEdgeEffectStyle(.hard, for: .vertical)
         .frame(width: width)
         .coordinateSpace(name: SidebarFlightCoordinate.space)
         .overlay(alignment: .topLeading) {
@@ -175,8 +173,8 @@ struct SidebarView: View {
             SettledSection(model: model, width: rowWidth, closeSettledTab: closeSettledTab)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, ShellMetrics.sidebarInset)
         .padding(.bottom, ShellMetrics.sidebarInset)
+        .progressiveScrollContent()
     }
 
     private func looseItem(at index: Int, in sections: [SidebarSection]) -> SidebarTabItem? {
@@ -976,10 +974,11 @@ private struct FolderSidebarRow: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.down")
+        Image(systemName: "chevron.right")
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(SidebarIconStyle.color)
-            .rotationEffect(.degrees(isOpen ? 0 : -90))
+            .rotationEffect(.degrees(isOpen ? 90 : 0))
+            .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.22), value: isOpen)
             .accessibilityHidden(true)
     }
 }

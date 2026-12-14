@@ -129,8 +129,6 @@ final class TabDragCoordinator: ObservableObject {
     @Published private(set) var splitPreview: TabSplitPreview?
     /// The one row under the pointer. Rows read this instead of keeping their own hover flag.
     @Published private(set) var hoveredRowKey: UUID?
-    /// Set only while the pointer is inside that row's close button.
-    @Published private(set) var closeHoverKey: UUID?
     /// Set while the close button is pressed and the pointer is still inside it.
     @Published private(set) var closePressKey: UUID?
 
@@ -189,25 +187,20 @@ final class TabDragCoordinator: ObservableObject {
             hoveredRowKey = key
         }
         if key == nil {
-            setCloseHover(nil)
             setClosePress(nil)
         }
         refreshCloseChrome()
     }
 
-    func setCloseHover(_ key: UUID?) {
-        guard closeHoverKey != key else { return }
-        closeHoverKey = key
-    }
-
     func setClosePress(_ key: UUID?) {
         guard closePressKey != key else { return }
         closePressKey = key
+        refreshCloseChrome()
     }
 
     /// One row owns the hover. Overlapping or stale tracking rects cannot light up a second row.
     func syncHoveredRow(at windowPoint: NSPoint, in window: NSWindow) {
-        var best: (key: UUID, distance: CGFloat, view: TabRowHitNSView, local: NSPoint)?
+        var best: (key: UUID, distance: CGFloat)?
         for row in rows.values {
             guard let view = row.view, view.window === window,
                   view.bounds.width > 1, view.bounds.height > 1 else { continue }
@@ -216,17 +209,10 @@ final class TabDragCoordinator: ObservableObject {
             guard let key = view.tabID ?? view.listRowID else { continue }
             let distance = abs(local.y - view.bounds.midY)
             if best == nil || distance < best!.distance {
-                best = (key, distance, view, local)
+                best = (key, distance)
             }
         }
         setHoveredRow(best?.key)
-        if let best, best.view.showsTabCloseButton,
-           best.view.closeFrame().contains(best.local) {
-            setCloseHover(best.key)
-        } else {
-            setCloseHover(nil)
-        }
-        refreshCloseChrome()
     }
 
     private func refreshCloseChrome() {

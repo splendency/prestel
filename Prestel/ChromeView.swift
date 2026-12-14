@@ -2,6 +2,26 @@ import AppKit
 import Sparkle
 import SwiftUI
 
+struct SymbolPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PressLabel(configuration: configuration)
+    }
+
+    private struct PressLabel: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var bounce = 0
+
+        var body: some View {
+            configuration.label
+                .symbolEffect(.bounce.down, options: .nonRepeating, value: bounce)
+                .onChange(of: configuration.isPressed) { _, pressed in
+                    if pressed && !reduceMotion { bounce &+= 1 }
+                }
+        }
+    }
+}
+
 struct PrestelCommands: Commands {
     @ObservedObject var app: AppDelegate
     var body: some Commands {
@@ -224,6 +244,7 @@ private struct ChromeGlass: ViewModifier {
                     Color.white.opacity(colorScheme == .dark ? 0.10 : 0.48),
                     lineWidth: 0.5
                 )
+                .allowsHitTesting(false)
             }
     }
 }

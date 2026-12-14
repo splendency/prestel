@@ -23,19 +23,30 @@ enum TabCloseMetrics {
 
 /// Painted inside the tab hit view. `hitTest` returns nil so the row keeps the click.
 final class TabCloseChromeView: NSView {
-    var isHot = false { didSet { if isHot != oldValue { updatePlate(animated: true) } } }
-    var isPressed = false { didSet { if isPressed != oldValue { updatePlate(animated: false) } } }
+    var isPressed = false {
+        didSet {
+            guard isPressed, isPressed != oldValue,
+                  !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+            imageView.addSymbolEffect(.bounce.down, options: .nonRepeating, animated: true)
+        }
+    }
     var onPress: (() -> Void)?
+
+    private let imageView = NSImageView(frame: .zero)
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = TabCloseMetrics.cornerRadius
-        layer?.cornerCurve = .continuous
         alphaValue = 0
+        let configuration = NSImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+        imageView.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close Tab")?
+            .withSymbolConfiguration(configuration)
+        imageView.imageScaling = .scaleNone
+        imageView.frame = NSRect(x: 0, y: 0, width: TabCloseMetrics.side, height: TabCloseMetrics.side)
+        addSubview(imageView)
+        updateTint()
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel("Close Tab")
@@ -52,65 +63,20 @@ final class TabCloseChromeView: NSView {
         return true
     }
 
-    /// The hover plate is the layer's background so it can fade with the row hover; a press shows at once.
-    private func updatePlate(animated: Bool) {
-        guard let layer else { return }
-        var color = NSColor.clear.cgColor
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            color = NSColor.labelColor.withAlphaComponent(self.isPressed ? 0.20 : (self.isHot ? 0.10 : 0)).cgColor
-        }
-        let from = layer.presentation()?.backgroundColor ?? layer.backgroundColor
-        layer.removeAnimation(forKey: "plate")
-        layer.backgroundColor = color
-        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        let fade = CABasicAnimation(keyPath: "backgroundColor")
-        fade.fromValue = from
-        fade.toValue = color
-        fade.duration = TabCloseMetrics.fadeDuration
-        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        layer.add(fade, forKey: "plate")
+    override func layout() {
+        super.layout()
+        imageView.frame = bounds
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        updatePlate(animated: false)
-        needsDisplay = true
+        updateTint()
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        let label = NSColor.labelColor.usingColorSpace(.sRGB) ?? .labelColor
-        let glyph = label.withAlphaComponent(label.alphaComponent * SidebarIconStyle.opacity)
-        let configuration = NSImage.SymbolConfiguration(pointSize: 9, weight: .bold)
-        guard let symbol = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration) else { return }
-        let side: CGFloat = 9
-        let target = NSRect(
-            x: (bounds.width - side) / 2,
-            y: (bounds.height - side) / 2,
-            width: side,
-            height: side
-        )
-        let tinted = NSImage(size: target.size, flipped: true) { rect in
-            symbol.draw(
-                in: rect,
-                from: .zero,
-                operation: .sourceOver,
-                fraction: 1,
-                respectFlipped: true,
-                hints: nil
-            )
-            glyph.setFill()
-            rect.fill(using: .sourceIn)
-            return true
+    private func updateTint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            imageView.contentTintColor = NSColor.labelColor.withAlphaComponent(SidebarIconStyle.opacity)
         }
-        tinted.draw(
-            in: target,
-            from: .zero,
-            operation: .sourceOver,
-            fraction: 1,
-            respectFlipped: true,
-            hints: nil
-        )
     }
 }
 
@@ -268,7 +234,6 @@ final class TabRowHitNSView: NSView, NSDraggingSource {
     func updateCloseChrome() {
         positionCloseChrome()
         let show = showsTabCloseButton && TabDragCoordinator.shared.hoveredRowKey == rowKey
-        closeChrome.isHot = TabDragCoordinator.shared.closeHoverKey == rowKey
         closeChrome.isPressed = TabDragCoordinator.shared.closePressKey == rowKey
         fadeCloseButton(toVisible: show)
     }

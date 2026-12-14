@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Prestel
 
@@ -139,6 +141,112 @@ struct CodeReviewModelTests {
         #expect(totals.deletions > 0)
     }
 
+    @Test func expansionNeverFetchesBodiesUntilTaskRunsForVisibleRow() async throws {
+        let runner = GatedReviewService()
+        await runner.setCatalogFiles(syntheticChangedFiles(1000))
+        await runner.release("b")
+        let model = CodeReviewModel(service: runner, watcher: NullWatcher(), expandByDefault: true)
+        let session = TerminalSession(descriptor: TabDescriptor(directory: "/tmp/repo-b"))
+        model.bind(visible: true, windowID: UUID(), session: session)
+        await waitUntilReady(model)
+        #expect(model.loadState == .ready)
+        #expect(model.presentation.expandedFileIDs.count == 1000)
+        var calls = await runner.comparisonCalls
+        #expect(calls == 0)
+
+        model.collapseAll()
+        model.expandAll()
+        try? await Task.sleep(for: .milliseconds(50))
+        calls = await runner.comparisonCalls
+        #expect(calls == 0)
+
+        let first = try #require(model.snapshot?.files.first)
+        await model.loadBodies(for: first)
+        calls = await runner.comparisonCalls
+        #expect(calls == 1)
+        #expect(model.diffs[reviewDiffKey(first.id, .unstaged)] != nil)
+
+        await model.loadBodies(for: first)
+        calls = await runner.comparisonCalls
+        #expect(calls == 1)
+    }
+
+    @Test func collapsedFileDoesNotFetchBodies() async throws {
+        let runner = GatedReviewService()
+        await runner.setCatalogFiles(syntheticChangedFiles(1000))
+        await runner.release("b")
+        let model = CodeReviewModel(service: runner, watcher: NullWatcher(), expandByDefault: true)
+        let session = TerminalSession(descriptor: TabDescriptor(directory: "/tmp/repo-b"))
+        model.bind(visible: true, windowID: UUID(), session: session)
+        await waitUntilReady(model)
+        let first = try #require(model.snapshot?.files.first)
+        model.collapseAll()
+        await model.loadBodies(for: first)
+        let calls = await runner.comparisonCalls
+        #expect(calls == 0)
+        #expect(model.diffs[reviewDiffKey(first.id, .unstaged)] == nil)
+    }
+
+    @Test func delayedComparisonResultAfterHideCannotPopulateCache() async throws {
+        let runner = GatedReviewService()
+        await runner.setCatalogFiles(syntheticChangedFiles(1000))
+        await runner.holdComparisons()
+        await runner.release("b")
+        let model = CodeReviewModel(service: runner, watcher: NullWatcher(), expandByDefault: true)
+        let session = TerminalSession(descriptor: TabDescriptor(directory: "/tmp/repo-b"))
+        model.bind(visible: true, windowID: UUID(), session: session)
+        await waitUntilReady(model)
+        let first = try #require(model.snapshot?.files.first)
+        let load = Task { await model.loadBodies(for: first) }
+        let deadline = ContinuousClock().now.advanced(by: .seconds(5))
+        while await runner.comparisonCalls == 0, ContinuousClock().now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await runner.comparisonCalls == 1)
+        model.bind(visible: false, windowID: UUID(), session: session)
+        await runner.releaseComparisons()
+        await load.value
+        #expect(model.diffs[reviewDiffKey(first.id, .unstaged)] == nil)
+    }
+
+    @Test func hostedLongListLazilyLoadsOnlyVisibleRows() async throws {
+        let runner = GatedReviewService()
+        await runner.setCatalogFiles(syntheticChangedFiles(1000))
+        await runner.release("b")
+        let model = CodeReviewModel(service: runner, watcher: NullWatcher(), expandByDefault: true)
+        let session = TerminalSession(descriptor: TabDescriptor(directory: "/tmp/repo-b"))
+        model.bind(visible: true, windowID: UUID(), session: session)
+        await waitUntilReady(model)
+        let first = try #require(model.snapshot?.files.first)
+
+        let host = NSHostingView(rootView: CodeReviewPanel(model: model, visible: true))
+        let window = NSWindow(
+            contentRect: NSRect(x: 80, y: 80, width: 420, height: 600),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+            model.bind(visible: false, windowID: UUID(), session: session)
+        }
+        func diffPanes(in view: NSView) -> [ReviewDiffPane] {
+            (view as? ReviewDiffPane).map { [$0] } ?? view.subviews.flatMap { diffPanes(in: $0) }
+        }
+        host.layoutSubtreeIfNeeded()
+        let deadline = ContinuousClock().now.advanced(by: .seconds(5))
+        while (model.diffs[reviewDiffKey(first.id, .unstaged)] == nil || diffPanes(in: host).isEmpty), ContinuousClock().now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+            host.layoutSubtreeIfNeeded()
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        #expect(model.diffs[reviewDiffKey(first.id, .unstaged)] != nil)
+        #expect(!diffPanes(in: host).isEmpty)
+        #expect(await runner.comparisonCalls < 100)
+    }
+
     @Test func stageAndUnstageFlipFileImmediatelyBeforeGitFinishes() async throws {
         let root = try GitFixture.make()
         defer { try? FileManager.default.removeItem(atPath: root) }
@@ -209,7 +317,6 @@ private actor GatedReviewService: GitReviewServicing {
     }
 
     func loadCatalog(for key: RepositoryKey, generation: UInt64) async throws -> ReviewSnapshot {
-        let name = key.basename
         return ReviewSnapshot(
             revision: RepositoryRevision(
                 key: key,
@@ -220,15 +327,32 @@ private actor GatedReviewService: GitReviewServicing {
                 indexFingerprint: "1",
                 generation: generation
             ),
-            files: [],
-            additions: 0,
-            deletions: 0,
+            files: catalogFiles,
+            additions: catalogFiles.reduce(0) { $0 + $1.additions },
+            deletions: catalogFiles.reduce(0) { $0 + $1.deletions },
             isComplete: true,
-            isClean: true,
+            isClean: catalogFiles.isEmpty,
             isBare: false,
             waitingOnIndexLock: false,
             diagnostic: nil
         )
+    }
+
+    private var catalogFiles: [ChangedFile] = []
+    private var comparisonsHeld = false
+    private var comparisonsReleased = false
+    private(set) var comparisonCalls = 0
+
+    func setCatalogFiles(_ files: [ChangedFile]) {
+        catalogFiles = files
+    }
+
+    func holdComparisons() {
+        comparisonsHeld = true
+    }
+
+    func releaseComparisons() {
+        comparisonsReleased = true
     }
 
     func loadComparison(
@@ -238,10 +362,15 @@ private actor GatedReviewService: GitReviewServicing {
         generation: UInt64,
         loadLarge: Bool
     ) async throws -> FileDiff {
-        FileDiff(
+        comparisonCalls += 1
+        while comparisonsHeld, !comparisonsReleased {
+            try await Task.sleep(for: .milliseconds(10))
+            try Task.checkCancellation()
+        }
+        return FileDiff(
             fileID: file.id,
             comparison: comparison.kind,
-            revision: "test",
+            revision: "test-\(generation)",
             hunks: [],
             oldSource: nil,
             newSource: nil,
@@ -249,6 +378,31 @@ private actor GatedReviewService: GitReviewServicing {
             patchText: "",
             additions: 0,
             deletions: 0
+        )
+    }
+}
+
+private func syntheticChangedFiles(_ count: Int) -> [ChangedFile] {
+    (0..<count).map { index in
+        let path = ReviewPath.from("file\(index).txt")
+        return ChangedFile(
+            identityPath: path,
+            kind: .modified,
+            comparisons: [
+                ComparisonSummary(
+                    kind: .unstaged,
+                    additions: 1,
+                    deletions: 1,
+                    isBinary: false,
+                    oldPath: nil,
+                    newPath: path,
+                    oldMode: "100644",
+                    newMode: "100644",
+                    oldOID: "aaa",
+                    newOID: nil
+                )
+            ],
+            oldPath: nil
         )
     }
 }

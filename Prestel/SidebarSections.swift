@@ -625,6 +625,7 @@ private struct SettledList: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 8.5, weight: .semibold))
                             .rotationEffect(.degrees(visualCollapsed ? 0 : 90))
+                            .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.22), value: visualCollapsed)
                         Text("Settled")
                             .font(.system(size: 12, weight: .semibold))
                         Text("\(sessions.count)")
@@ -1401,7 +1402,7 @@ private struct SettledCheckGlyph: View {
     var body: some View {
         if let action {
             Button(action: action) { image(hovering: isHovering) }
-                .buttonStyle(.plain)
+                .buttonStyle(SymbolPressStyle())
                 .onHover { hovering in
                     withAnimation(.easeOut(duration: 0.1)) { isHovering = hovering }
                 }
@@ -1420,45 +1421,26 @@ private struct SettledCheckGlyph: View {
     }
 }
 
-/// The same hover buttons the tab list draws, as SwiftUI buttons for the activity view's rows.
+/// SwiftUI action button for the activity view's rows.
 private struct ActivityRowActionButton: View {
     let symbol: String
     let color: Color
     let help: String
     let accessibilityLabel: String
     let action: () -> Void
-    @State private var isHot = false
 
     var body: some View {
         Button(action: action) {
-            Color.clear.frame(width: TabCloseMetrics.side, height: TabCloseMetrics.side)
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(color.opacity(SidebarIconStyle.opacity))
+                .frame(width: TabCloseMetrics.side, height: TabCloseMetrics.side)
+                .contentShape(RoundedRectangle(cornerRadius: TabCloseMetrics.cornerRadius, style: .continuous))
         }
-        .buttonStyle(ActivityRowActionStyle(symbol: symbol, color: color, isHot: isHot))
-        .onHover { isHot = $0 }
+        .buttonStyle(SymbolPressStyle())
         .focusable(false)
         .help(help)
         .accessibilityLabel(accessibilityLabel)
-    }
-}
-
-private struct ActivityRowActionStyle: ButtonStyle {
-    let symbol: String
-    let color: Color
-    var isHot: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(SidebarIconStyle.color)
-            }
-            .background {
-                RoundedRectangle(cornerRadius: TabCloseMetrics.cornerRadius, style: .continuous)
-                    .fill(Color(nsColor: .labelColor).opacity(configuration.isPressed ? 0.20 : (isHot ? 0.10 : 0)))
-                    .animation(.easeInOut(duration: TabCloseMetrics.fadeDuration), value: isHot)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: TabCloseMetrics.cornerRadius, style: .continuous))
     }
 }
 

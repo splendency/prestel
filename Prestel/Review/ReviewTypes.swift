@@ -156,6 +156,16 @@ struct ChangedFile: Hashable, Sendable, Identifiable {
     var stagedAdditions: Int { comparisons.filter { $0.kind == .staged }.compactMap(\.additions).reduce(0, +) }
     var stagedDeletions: Int { comparisons.filter { $0.kind == .staged }.compactMap(\.deletions).reduce(0, +) }
     var hasBinaryComparison: Bool { comparisons.contains(where: \.isBinary) }
+    /// Unknown counts (nil) still expand: untracked files may not have been counted.
+    var hasReviewBody: Bool {
+        comparisons.contains { comparison in
+            if comparison.kind == .conflict { return true }
+            if comparison.isBinary { return false }
+            guard comparison.additions != nil || comparison.deletions != nil else { return true }
+            return (comparison.additions ?? 0) + (comparison.deletions ?? 0) > 0
+        }
+    }
+    var showsLineCounts: Bool { !hasBinaryComparison && additions + deletions > 0 }
     var isStaged: Bool { comparisons.contains { $0.kind == .staged } }
     var hasUnstagedChanges: Bool { comparisons.contains { $0.kind == .unstaged || $0.kind == .untracked } }
     var canStage: Bool {
@@ -377,7 +387,6 @@ struct ReviewPresentationState: Sendable {
     var expandedFileIDs: Set<String> = []
     var collapsedFileIDs: Set<String> = []
     var revealedContext: [String: Set<Int>] = [:]
-    var selectedFileID: String?
     var scrollAnchor: ReviewScrollAnchor?
     var horizontalOffset: CGFloat = 0
 }

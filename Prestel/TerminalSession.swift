@@ -156,6 +156,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
     private var commandTracker = CommandTracker()
     private var activeProgramRevealTask: Task<Void, Never>?
     private var activeProgramInspectionTask: Task<Void, Never>?
+    private var foregroundScan: Task<Void, Never>?
     private var activeProgramGeneration = 0
     private var pendingActiveProgram: TerminalProgram?
     private var pendingActiveProgramIsProcessFallback = false
@@ -293,8 +294,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
         activeProgramRevealTask?.cancel()
         activeProgramRevealTask = nil
         activeProgramGeneration += 1
-        activeProgram = nil
-        pendingActiveProgram = nil
+        if activeProgram != nil { activeProgram = nil }
+        if pendingActiveProgram != nil { pendingActiveProgram = nil }
         pendingActiveProgramIsProcessFallback = false
         activeProgramIsProcessFallback = false
         typedCommandIsCompound = commandLine.map(TerminalProgramRegistry.isCompound) ?? false
@@ -349,8 +350,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
     private func clearActiveProgramDisplay() {
         activeProgramRevealTask?.cancel()
         activeProgramRevealTask = nil
-        activeProgram = nil
-        pendingActiveProgram = nil
+        if activeProgram != nil { activeProgram = nil }
+        if pendingActiveProgram != nil { pendingActiveProgram = nil }
         pendingActiveProgramIsProcessFallback = false
         activeProgramIsProcessFallback = false
     }
@@ -373,7 +374,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
             activeProgram = program
             activeProgramIsProcessFallback = processFallback
         case .transient:
-            activeProgram = nil
+            if activeProgram != nil { activeProgram = nil }
             activeProgramIsProcessFallback = false
             pendingActiveProgram = program
             pendingActiveProgramIsProcessFallback = processFallback
@@ -409,15 +410,37 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
         guard state == .running, let process, process.running else { return }
         guard typedProgramForCommand == nil || typedCommandIsCompound else { return }
         guard !shellCommandMetadataSeen || activeProgram == nil || activeProgramIsProcessFallback || typedCommandIsCompound else { return }
-        guard let invocation = ProcessInspection.foregroundInvocation(childfd: process.childfd, shell: process.shellPid) else {
+        guard foregroundScan == nil else { return }
+        let fd = process.childfd
+        let shell = process.shellPid
+        let generation = activeProgramGeneration
+        let foreground = tcgetpgrp(fd)
+        guard foreground > 0, foreground != shell else {
             if activeProgramIsProcessFallback { clearActiveProgramDisplay() }
             return
         }
-        guard let resolution = TerminalProgramRegistry.resolve(invocation: invocation) else {
-            if activeProgramIsProcessFallback || typedCommandIsCompound { clearActiveProgramDisplay() }
-            return
+        foregroundScan = Task { [weak self] in
+            let invocation = await Task.detached(priority: .utility) {
+                ProcessInspection.foregroundInvocation(foreground: foreground, shell: shell)
+            }.value
+            guard let self else { return }
+            defer { self.foregroundScan = nil }
+            guard !Task.isCancelled else { return }
+            guard self.state == .running, let current = self.process, current === process, current.running else { return }
+            guard self.activeProgramGeneration == generation else { return }
+            guard tcgetpgrp(current.childfd) == foreground else { return }
+            guard self.typedProgramForCommand == nil || self.typedCommandIsCompound else { return }
+            guard !self.shellCommandMetadataSeen || self.activeProgram == nil || self.activeProgramIsProcessFallback || self.typedCommandIsCompound else { return }
+            guard let invocation else {
+                if self.activeProgramIsProcessFallback { self.clearActiveProgramDisplay() }
+                return
+            }
+            guard let resolution = TerminalProgramRegistry.resolve(invocation: invocation) else {
+                if self.activeProgramIsProcessFallback || self.typedCommandIsCompound { self.clearActiveProgramDisplay() }
+                return
+            }
+            self.showActiveProgram(resolution.program, processFallback: true)
         }
-        showActiveProgram(resolution.program, processFallback: true)
     }
     private var isOnScreen: Bool {
         NSApp.isActive && surface?.window?.occlusionState.contains(.visible) == true
@@ -449,6 +472,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
         activeProgramRevealTask = nil
         activeProgramInspectionTask?.cancel()
         activeProgramInspectionTask = nil
+        foregroundScan?.cancel()
+        foregroundScan = nil
         oscObservation = nil
         directory = currentDirectory
         state = .closed
@@ -477,9 +502,12 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
         _ = process?.updateWindowSize(&size)
     }
     func setTerminalTitle(source: SwiftTerm.TerminalView, title: String) {
-        self.title = String(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.prefix(256))
-        if self.title.isEmpty { self.title = "Local" }
-        surface?.setAccessibilityLabel("\(displayTitle) terminal")
+        var sanitized = String(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.prefix(256))
+        if sanitized.isEmpty { sanitized = "Local" }
+        if sanitized != self.title {
+            self.title = sanitized
+            surface?.setAccessibilityLabel("\(displayTitle) terminal")
+        }
         // Titles are usually sent alongside a prompt redraw, so the shell cwd
         // has likely just changed too. Opportunistically re-read it: shells
         // that don't emit OSC 7 (e.g. zsh with TERM_PROGRAM=Prestel, which
@@ -522,7 +550,9 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, TerminalV
         }
     }
     func hostCurrentDirectoryUpdate(source: SwiftTerm.TerminalView, directory: String?) {
-        if let directory, let path = ShellConfiguration.localDirectory(fromOSC: directory) { self.directory = path }
+        if let directory, let path = ShellConfiguration.localDirectory(fromOSC: directory), path != self.directory {
+            self.directory = path
+        }
     }
     func scrolled(source: SwiftTerm.TerminalView, position: Double) {
         (source as? PrestelView)?.onViewportChange?()
@@ -580,9 +610,7 @@ enum ProcessInspection {
         return arguments.isEmpty ? nil : arguments
     }
 
-    static func foregroundInvocation(childfd: Int32, shell: pid_t) -> [String]? {
-        guard childfd >= 0 else { return nil }
-        let foreground = tcgetpgrp(childfd)
+    static func foregroundInvocation(foreground: pid_t, shell: pid_t) -> [String]? {
         guard foreground > 0, foreground != shell else { return nil }
         if let direct = arguments(pid: foreground), !direct.isEmpty,
            TerminalProgramRegistry.resolve(invocation: direct) != nil {

@@ -92,7 +92,7 @@ final class ReviewSelectionController {
     }
 }
 
-enum ReviewDocumentRow: Hashable {
+enum ReviewDocumentRow: Hashable, Sendable {
     case fileHeader(ChangedFile)
     case comparisonHeader(ChangedFile, ComparisonSummary)
     case message(String, String)
@@ -194,8 +194,8 @@ enum ReviewDocumentBuilder {
 
         var rows: [ReviewDocumentRow] = []
         let revealed = presentation.revealedContext[file.id] ?? []
-        if let old = diff.oldSource, let new = diff.newSource, let oldText = old.text, let newText = new.text, !old.exceedsBudget, !new.exceedsBudget {
-            rows.append(contentsOf: foldedRows(file: file, comparison: comparison.kind, diff: diff, oldLines: splitLines(oldText), newLines: splitLines(newText), revealed: revealed))
+        if let old = diff.oldSource, let new = diff.newSource, let oldText = old.text, new.text != nil, !old.exceedsBudget, !new.exceedsBudget {
+            rows.append(contentsOf: foldedRows(file: file, comparison: comparison.kind, diff: diff, oldLines: splitLines(oldText), revealed: revealed))
         } else {
             for (hunkIndex, hunk) in diff.hunks.enumerated() {
                 rows.append(.hunkHeader(hunk.header))
@@ -212,7 +212,6 @@ enum ReviewDocumentBuilder {
         comparison: FileComparisonKind,
         diff: FileDiff,
         oldLines: [String],
-        newLines: [String],
         revealed: Set<Int>
     ) -> [ReviewDocumentRow] {
         var rows: [ReviewDocumentRow] = []
@@ -279,25 +278,27 @@ enum ReviewDocumentBuilder {
 }
 
 
-struct ReviewDiffVisualLine {
-    var range: NSRange
-    var x: CGFloat
-    var width: CGFloat
-    var lineIndex: Int
+struct ReviewDiffVisualLine: Sendable, Equatable {
+    let range: NSRange
+    let x: CGFloat
+    let width: CGFloat
+    let lineIndex: Int
 }
 
-struct ReviewDiffWrappedCode {
-    var attributedText: NSAttributedString
-    var visualLines: [ReviewDiffVisualLine]
+/// Immutably shared across the preparation actor and the pane; the attributed
+/// string is never mutated after `makeAttributedCode` builds it.
+struct ReviewDiffWrappedCode: @unchecked Sendable {
+    let attributedText: NSAttributedString
+    let visualLines: [ReviewDiffVisualLine]
 }
 
-struct ReviewDiffChangeBlock {
+struct ReviewDiffChangeBlock: Sendable {
     var kind: DiffLineKind
     var y: CGFloat
     var height: CGFloat
 }
 
-struct ReviewDiffChangeRegion {
+struct ReviewDiffChangeRegion: Sendable {
     var y: CGFloat
     var height: CGFloat
     var blockRange: Range<Int>
@@ -306,7 +307,7 @@ struct ReviewDiffChangeRegion {
 /// Width-bound geometry for one diff document. `offsets` is row-indexed;
 /// wrapped code ranges are UTF-16 ranges in the original line text (the
 /// whitespace presentation substitutions are one-for-one UTF-16 units).
-struct ReviewDiffLayout {
+struct ReviewDiffLayout: Sendable {
     let offsets: [CGFloat]
     let heights: [CGFloat]
     let height: CGFloat
@@ -319,7 +320,7 @@ struct ReviewDiffLayout {
     let changeRegions: [ReviewDiffChangeRegion]
     let wrappedCode: [Int: ReviewDiffWrappedCode]
 
-    nonisolated(unsafe) static let codeFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    nonisolated(unsafe) static let codeFont = PrestelMono.font(size: 12)
     static let lineHeight: CGFloat = 18
     static let textDrawingHeight: CGFloat = 16
     static let hangingIndent: CGFloat = 14
@@ -330,7 +331,7 @@ struct ReviewDiffLayout {
     static let trailingInset: CGFloat = 8
     static let blockCornerRadius: CGFloat = 8
 
-    init(rows: [ReviewDocumentRow], width: CGFloat, showWhitespace: Bool) {
+    init(rows: [ReviewDocumentRow], width: CGFloat, showWhitespace: Bool, cancelled: () -> Bool = { false }) {
         let normalizedWidth = Self.normalizedWidth(width)
         let gutter = Self.lineNumberGutterWidth(for: rows, font: Self.codeFont)
         let codeStart = gutter + Self.markerWidth + Self.codeLeadingInset
@@ -369,6 +370,7 @@ struct ReviewDiffLayout {
         offsets.reserveCapacity(rows.count)
         heights.reserveCapacity(rows.count)
         for (index, row) in rows.enumerated() {
+            if index % 64 == 0, cancelled() { break }
             offsets.append(y)
             var rowHeight = ReviewDocumentBuilder.height(of: row)
             if case .code(let line, _, _, _, _, _) = row {
@@ -433,10 +435,11 @@ struct ReviewDiffLayout {
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byClipping
+        let immutableParagraph = (paragraph.copy() as? NSParagraphStyle) ?? paragraph
         return NSAttributedString(string: display, attributes: [
             .font: codeFont,
             .foregroundColor: NSColor.labelColor,
-            .paragraphStyle: paragraph
+            .paragraphStyle: immutableParagraph
         ])
     }
 
@@ -475,17 +478,26 @@ struct ReviewDiffLayout {
             let available = max(1, width - (continuation ? hangingIndent : 0))
             var count = min(CTTypesetterSuggestLineBreak(typesetter, start, Double(available)), length - start)
             let suggestedRange = NSRange(location: start, length: count)
-            if count <= 0 || measureWidth(attributed, range: suggestedRange) > available + 0.5 {
+            var suggestedWidth: CGFloat?
+            if count > 0 {
+                let measured = measureWidth(attributed, range: suggestedRange)
+                if measured <= available + 0.5 {
+                    suggestedWidth = measured
+                } else {
+                    count = clusterFittingLength(attributed: attributed, start: start, limit: length, width: available)
+                }
+            } else {
                 count = clusterFittingLength(attributed: attributed, start: start, limit: length, width: available)
             }
             if count <= 0 {
                 count = min(1, length - start)
             }
             let range = NSRange(location: start, length: count)
+            let acceptedWidth = range == suggestedRange ? suggestedWidth : nil
             lines.append(ReviewDiffVisualLine(
                 range: range,
                 x: continuation ? hangingIndent : 0,
-                width: measureWidth(attributed, range: range),
+                width: acceptedWidth ?? measureWidth(attributed, range: range),
                 lineIndex: lines.count
             ))
             start = NSMaxRange(range)
@@ -515,11 +527,21 @@ struct ReviewDiffLayout {
         let string = attributed.string as NSString
         var ends: [Int] = []
         var cursor = start
+        // Accumulate cluster ends only until a power-of-two count measures
+        // past the width; scanning the whole suffix here was quadratic across
+        // the wrap loop for long lines.
+        var probe = 1
         while cursor < limit {
             let next = NSMaxRange(string.rangeOfComposedCharacterSequence(at: cursor))
             guard next > cursor else { break }
             ends.append(next)
             cursor = next
+            if ends.count == probe {
+                if measureWidth(attributed, range: NSRange(location: start, length: cursor - start)) > width {
+                    break
+                }
+                probe *= 2
+            }
         }
         guard let firstEnd = ends.first else { return 0 }
         let firstLength = firstEnd - start
@@ -627,3 +649,23 @@ enum ReviewFocus {
 }
 
 protocol ReviewFocusOwning: AnyObject {}
+
+
+struct PreparedReviewDocument: Sendable {
+    let rows: [ReviewDocumentRow]
+    let layout: ReviewDiffLayout
+    let isMessageOnly: Bool
+}
+
+actor ReviewDocumentPreparer {
+    func prepare(file: ChangedFile, diffs: [String: FileDiff], revealed: Set<Int>, width: CGFloat, showWhitespace: Bool) -> PreparedReviewDocument? {
+        guard !Task.isCancelled, width > 1 else { return nil }
+        var presentation = ReviewPresentationState()
+        presentation.revealedContext[file.id] = revealed
+        let rows = ReviewDocumentBuilder.bodyRows(file: file, diffs: diffs, presentation: presentation)
+        guard !Task.isCancelled else { return nil }
+        let layout = ReviewDiffLayout(rows: rows, width: width, showWhitespace: showWhitespace, cancelled: { Task.isCancelled })
+        guard !Task.isCancelled else { return nil }
+        return PreparedReviewDocument(rows: rows, layout: layout, isMessageOnly: !rows.contains(where: \.isCode))
+    }
+}

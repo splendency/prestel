@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!-- Merged with the generated Info.plist (INFOPLIST_KEY_* build settings). -->
+	<key>ATSApplicationFontsPath</key>
+	<string>Fonts</string>
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/willisesquivel/prestel/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>

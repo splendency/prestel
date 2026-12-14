@@ -13,6 +13,11 @@ struct CodeReviewPanel: View {
     @State private var lastVisibleLoadState: ReviewLoadState = .hidden
     @State private var frozenPaint: ReviewSlidePaint?
     @State private var freezeToken = UUID()
+    @State private var scrollPosition = ScrollPosition()
+    /// A reference so scrolling doesn't re-render the panel.
+    @State private var scrollOffset = ScrollOffsetBox()
+    @State private var controlsWidth: CGFloat = .infinity
+    @State private var labeledControlsWidth: CGFloat = 0
 
     var body: some View {
         Group {
@@ -137,59 +142,58 @@ struct CodeReviewPanel: View {
         VStack(spacing: 0) {
             content()
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .safeAreaInset(edge: .top, spacing: 0) {
             if let snapshot = barSnapshot {
                 panelBar(snapshot)
             }
         }
-        .scrollEdgeEffectStyle(.hard, for: .vertical)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func fileListScroll(_ snapshot: ReviewSnapshot) -> some View {
         GeometryReader { geometry in
-            ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    // Lazy height estimates change the scroll document mid-gesture
-                    // and cancel AppKit's bounce. Diff painting stays viewport-sized.
-                    VStack(spacing: ShellMetrics.sidebarInset) {
-                        ForEach(model.visibleFiles(in: snapshot)) { file in
-                            ReviewFileCard(
-                                model: model,
-                                file: file,
-                                paneHeight: paneHeight(for: file, width: max(geometry.size.width - ShellMetrics.sidebarInset * 2, 1)),
-                                onEscape: { model.onRestoreTerminalFocus?() },
-                                onCollapseWhilePinned: {
-                                    // Wait for the collapse to lay out. Scrolling against the
-                                    // pre-collapse content height can leave the offset past the
-                                    // shrunken content, which renders as an empty list.
-                                    Task { @MainActor in
-                                        await Task.yield()
-                                        var transaction = Transaction()
-                                        transaction.animation = nil
-                                        withTransaction(transaction) {
-                                            proxy.scrollTo(file.id, anchor: .top)
-                                        }
-                                    }
+                    let cards = ForEach(model.visibleFiles(in: snapshot)) { file in
+                        ReviewFileCard(
+                            model: model,
+                            file: file,
+                            paneWidth: max(geometry.size.width - ShellMetrics.sidebarInset * 2, 1),
+                            onEscape: { model.onRestoreTerminalFocus?() },
+                            onCollapseWhilePinned: { pinnedOffset in
+                                // Same update as the collapse, so the header stays put instead of
+                                // drawing one frame at the old offset.
+                                var transaction = Transaction()
+                                transaction.animation = nil
+                                withTransaction(transaction) {
+                                    scrollPosition.scrollTo(y: max(scrollOffset.y - pinnedOffset, 0))
                                 }
-                            )
-                            .id(file.id)
+                            }
+                        )
+                    }
+                    // Small lists keep the exact eager VStack bounce: lazy height
+                    // estimates change the scroll document mid-gesture and cancel
+                    // AppKit's bounce. Long lists pay for cards only when visible.
+                    Group {
+                        if snapshot.files.count > 64 {
+                            LazyVStack(spacing: 0) { cards }
+                        } else {
+                            VStack(spacing: 0) { cards }
                         }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, ShellMetrics.sidebarInset)
-                    .padding(.top, ShellMetrics.sidebarInset)
-                    .padding(.bottom, ShellMetrics.sidebarInset)
+                    .padding(.vertical, ShellMetrics.sidebarInset / 2)
+                    .progressiveScrollContent()
                 }
-                // AppKit needs the native scroller to render the safe-area edge effect.
                 .scrollIndicators(.automatic)
-                .safeAreaBar(edge: .top, spacing: 0) {
+                .scrollPosition($scrollPosition)
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                    scrollOffset.y = y
+                }
+                .softScrollBar(.top) {
                     panelBar(snapshot)
                 }
-                .scrollClipDisabled()
-                .scrollEdgeEffectStyle(.hard, for: .vertical)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
         }
     }
 
@@ -204,13 +208,6 @@ struct CodeReviewPanel: View {
         // 6pt here + the 6pt control bottom = 12pt below the bar, matching
         // the sidebar bar rhythm.
         .padding(.bottom, 6)
-    }
-
-    /// Panes size to their wrapped content height at the file list's width;
-    /// the file list is the only vertical scroller.
-    private func paneHeight(for file: ChangedFile, width: CGFloat) -> CGFloat {
-        let rows = ReviewDocumentBuilder.bodyRows(file: file, diffs: model.diffs, presentation: model.presentation)
-        return max(ReviewDiffLayout.layout(rows: rows, width: width, showWhitespace: model.showWhitespace).height, 36)
     }
 
     private func header(_ snapshot: ReviewSnapshot) -> some View {
@@ -257,11 +254,16 @@ struct CodeReviewPanel: View {
     }
 
     private func controls(_ snapshot: ReviewSnapshot) -> some View {
-        ViewThatFits(in: .horizontal) {
-            controlsRow(snapshot, symbolOnly: false)
-            controlsRow(snapshot, symbolOnly: true)
-        }
-        .focusable(false)
+        // Not ViewThatFits: glass inside it never shows its interactive press.
+        controlsRow(snapshot, symbolOnly: controlsWidth < labeledControlsWidth)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { controlsWidth = $0 }
+            .background {
+                controlsRow(snapshot, symbolOnly: false)
+                    .fixedSize()
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { labeledControlsWidth = $0 }
+            }
+            .focusable(false)
         .padding(.horizontal, ShellMetrics.sidebarInset)
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
@@ -297,22 +299,25 @@ struct CodeReviewPanel: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .focusable(false)
             .chromeGlass(interactive: true)
             .disabled(snapshot.waitingOnIndexLock)
             .help(snapshot.waitingOnIndexLock ? "Wait for the Git operation to finish." : "Commit these changes")
             .accessibilityLabel("Commit changes")
 
             HStack(spacing: 0) {
-                Menu {
-                    ForEach(ReviewFilter.allCases) { filter in
-                        Button(filter.title) { model.setFilter(filter) }
-                    }
-                } label: {
-                    ReviewChromeSymbol(symbol: "line.3.horizontal.decrease")
+                ReviewMenuButton(symbol: "line.3.horizontal.decrease") {
+                    ReviewFilter.allCases.map { filter in
+                        ReviewMenuItem(title: filter.title, isChecked: model.presentation.filter == filter) {
+                            model.setFilter(filter)
+                        }
+                    } + [
+                        .separator,
+                        ReviewMenuItem(title: "Hide Files Without Diffs", isChecked: model.hidesFilesWithoutDiffs) {
+                            model.hidesFilesWithoutDiffs.toggle()
+                        },
+                    ]
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
                 .help("Filter")
                 .accessibilityLabel("Filter")
 
@@ -321,42 +326,41 @@ struct CodeReviewPanel: View {
                 Button {
                     model.refresh()
                 } label: {
-                    if model.isRefreshing {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
+                    ZStack {
                         ReviewChromeSymbol(symbol: "arrow.clockwise")
+                            .opacity(model.isRefreshing ? 0 : 1)
+                        if model.isRefreshing {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
+                    .animation(.easeOut(duration: 0.22), value: model.isRefreshing)
                 }
                 .buttonStyle(.plain)
+                .focusable(false)
                 .help("Refresh")
                 .accessibilityLabel("Refresh")
 
                 ChromeDivider()
 
-                Menu {
-                    Button("Stage All") { model.stageAll() }
-                        .disabled(!model.canStageAny)
-                    Button("Unstage All") { model.unstageAll() }
-                        .disabled(!model.canUnstageAny)
-                    Divider()
-                    Button("Expand All") { model.expandAll() }
-                    Button("Collapse All") { model.collapseAll() }
-                    Button(model.showWhitespace ? "Hide Whitespace" : "Show Whitespace") {
-                        model.showWhitespace.toggle()
-                    }
-                    Button(model.expandFilesByDefault ? "Collapse Files by Default" : "Expand Files by Default") {
-                        model.expandFilesByDefault.toggle()
-                    }
-                    Divider()
-                    Button("Copy Repository Path") { model.copyRepositoryPath() }
-                } label: {
-                    ReviewChromeSymbol(symbol: "ellipsis")
+                ReviewMenuButton(symbol: "ellipsis") {
+                    [
+                        ReviewMenuItem(title: "Stage All", isEnabled: model.canStageAny) { model.stageAll() },
+                        ReviewMenuItem(title: "Unstage All", isEnabled: model.canUnstageAny) { model.unstageAll() },
+                        .separator,
+                        ReviewMenuItem(title: "Expand All") { model.expandAll() },
+                        ReviewMenuItem(title: "Collapse All") { model.collapseAll() },
+                        ReviewMenuItem(title: model.showWhitespace ? "Hide Whitespace" : "Show Whitespace") {
+                            model.showWhitespace.toggle()
+                        },
+                        ReviewMenuItem(title: model.expandFilesByDefault ? "Collapse Files by Default" : "Expand Files by Default") {
+                            model.expandFilesByDefault.toggle()
+                        },
+                        .separator,
+                        ReviewMenuItem(title: "Copy Repository Path") { model.copyRepositoryPath() },
+                    ]
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
                 .help("More")
                 .accessibilityLabel("More")
             }
@@ -386,6 +390,61 @@ struct CodeReviewPanel: View {
 }
 
 /// A symbol sized like the navigation capsule’s buttons, filling its segment.
+private final class ScrollOffsetBox {
+    var y: CGFloat = 0
+}
+
+private struct ReviewMenuItem {
+    var title: String
+    var isEnabled = true
+    var isChecked = false
+    var action: () -> Void = {}
+    var isSeparator = false
+
+    static var separator: ReviewMenuItem { ReviewMenuItem(title: "", isSeparator: true) }
+}
+
+/// A plain button that opens an AppKit menu on release. SwiftUI's `Menu` tracks the
+/// mouse itself, so the glass behind it never sees the press.
+private struct ReviewMenuButton: View {
+    var symbol: String
+    var items: () -> [ReviewMenuItem]
+
+    var body: some View {
+        Button {
+            let entries = items()
+            let target = MenuTarget(actions: entries.map(\.action))
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            for (index, entry) in entries.enumerated() {
+                if entry.isSeparator {
+                    menu.addItem(.separator())
+                    continue
+                }
+                let item = NSMenuItem(title: entry.title, action: #selector(MenuTarget.run(_:)), keyEquivalent: "")
+                item.target = target
+                item.tag = index
+                item.isEnabled = entry.isEnabled
+                item.state = entry.isChecked ? .on : .off
+                menu.addItem(item)
+            }
+            withExtendedLifetime(target) {
+                _ = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            }
+        } label: {
+            ReviewChromeSymbol(symbol: symbol)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+    }
+
+    private final class MenuTarget: NSObject {
+        let actions: [() -> Void]
+        init(actions: [() -> Void]) { self.actions = actions }
+        @objc func run(_ item: NSMenuItem) { actions[item.tag]() }
+    }
+}
+
 private struct ReviewChromeSymbol: View {
     var symbol: String
 

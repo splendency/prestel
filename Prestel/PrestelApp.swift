@@ -240,6 +240,7 @@ enum PrestelAppearance {
 }
 
 struct PrestelSettingsView: View {
+    var toolbarModel: TerminalModel? = nil
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("terminalFontSize") private var fontSize = 13.0
     @AppStorage("optionAsMeta") private var optionAsMeta = false
@@ -387,9 +388,12 @@ struct PrestelSettingsView: View {
                 .padding(.top, 26)
                 .padding(.bottom, 36)
                 .frame(maxWidth: .infinity)
+                .progressiveScrollContent()
             }
             .scrollIndicators(.hidden)
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .softScrollBar(.top) {
+                if let toolbarModel { TerminalToolbar(model: toolbarModel) }
+            }
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
         .onChange(of: appearanceMode) { _, mode in PrestelAppearance.apply(mode) }

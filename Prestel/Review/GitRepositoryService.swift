@@ -75,8 +75,10 @@ actor GitRepositoryService: GitReviewServicing {
         let statusData = try await statusRequest
         let stagedStats = try await stagedRequest
         let unstagedStats = try await unstagedRequest
+        try Task.checkCancellation()
         let parsed = GitStatusParser.parse(statusData.stdout)
         let untrackedStats = Self.untrackedStats(root: key.worktreeRoot, paths: parsed.untracked)
+        try Task.checkCancellation()
         let fingerprint = indexFingerprint(gitDirectory: key.gitDirectory)
         let files = Self.catalog(
             status: parsed,
@@ -831,14 +833,15 @@ actor GitRepositoryService: GitReviewServicing {
         guard !paths.isEmpty else { return [:] }
         let rootURL = URL(fileURLWithPath: root).standardizedFileURL
         let rootPath = rootURL.path
-        let maxFiles = 500
-        let maxTotalBytes = 32 * 1024 * 1024
+        let maxFiles = 20_000
+        let maxTotalBytes = 256 * 1024 * 1024
         let maxFileBytes = ReviewBudgets.sourceSnapshotBytes
         let chunkBytes = 64 * 1024
         var scannedBytes = 0
         var results: [String: UntrackedStat] = [:]
 
         for path in paths.prefix(maxFiles) {
+            if Task.isCancelled { break }
             guard path.isLossless, CommitPlanner.isSafeRelativePath(path.display) else { continue }
             let fileURL = URL(fileURLWithPath: path.display, relativeTo: rootURL).standardizedFileURL
             guard fileURL.path == rootPath || fileURL.path.hasPrefix(rootPath + "/") else { continue }
@@ -856,21 +859,20 @@ actor GitRepositoryService: GitReviewServicing {
             }
             guard let handle = try? FileHandle(forReadingFrom: fileURL) else { continue }
             defer { try? handle.close() }
-            if Int64(info.st_size) > Int64(maxFileBytes) {
+            // Past the counting budget only the 8 KB binary sniff runs, so binary files can still sort last.
+            if Int64(info.st_size) > Int64(maxFileBytes) || scannedBytes >= maxTotalBytes {
                 if let sample = try? handle.read(upToCount: 8_000), sample.contains(0) {
                     results[path.display] = UntrackedStat(additions: nil, deletions: nil, isBinary: true)
                 }
                 continue
             }
-            let fileSize = Int(info.st_size)
-            if scannedBytes + fileSize > maxTotalBytes { break }
-            scannedBytes += fileSize
 
             var prefixRemaining = 8_000
             var isBinary = false
             var newlineCount = 0
             var lastByte: UInt8?
             while let chunk = try? handle.read(upToCount: chunkBytes), !chunk.isEmpty {
+                scannedBytes += chunk.count
                 if prefixRemaining > 0 {
                     let checkCount = min(prefixRemaining, chunk.count)
                     if chunk.prefix(checkCount).contains(0) {
@@ -912,9 +914,15 @@ actor GitRepositoryService: GitReviewServicing {
         untracked: [String: UntrackedStat] = [:]
     ) -> [ChangedFile] {
         var files: [String: ChangedFile] = [:]
-        func stats(in records: [GitNumstatParser.Record], path: String) -> GitNumstatParser.Record? {
-            records.first { $0.path.display == path }
+        func index(_ records: [GitNumstatParser.Record]) -> [String: GitNumstatParser.Record] {
+            Dictionary(records.lazy.map { ($0.path.display, $0) }, uniquingKeysWith: { first, _ in first })
         }
+        let stagedByPath = index(staged)
+        let unstagedByPath = index(unstaged)
+        let stagedByOrigin = Dictionary(
+            staged.compactMap { record in record.origPath.map { ($0.display, record) } },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         for record in status.ordinary {
             let path = record.path
@@ -923,7 +931,7 @@ actor GitRepositoryService: GitReviewServicing {
             let workState = xy.suffix(1)
             var comparisons: [ComparisonSummary] = []
             if indexState != "." {
-                let stat = stats(in: staged, path: path.display)
+                let stat = stagedByPath[path.display]
                 comparisons.append(
                     ComparisonSummary(
                         kind: .staged,
@@ -940,7 +948,7 @@ actor GitRepositoryService: GitReviewServicing {
                 )
             }
             if workState != "." {
-                let stat = stats(in: unstaged, path: path.display)
+                let stat = unstagedByPath[path.display]
                 comparisons.append(
                     ComparisonSummary(
                         kind: .unstaged,
@@ -969,7 +977,7 @@ actor GitRepositoryService: GitReviewServicing {
             let xy = record.xy.padding(toLength: 2, withPad: ".", startingAt: 0)
             var comparisons: [ComparisonSummary] = []
             if xy.prefix(1) != "." {
-                let stat = stats(in: staged, path: path.display) ?? staged.first { $0.path.display == path.display || $0.origPath?.display == record.origPath.display }
+                let stat = stagedByPath[path.display] ?? stagedByOrigin[record.origPath.display]
                 comparisons.append(
                     ComparisonSummary(
                         kind: .staged,
@@ -986,7 +994,7 @@ actor GitRepositoryService: GitReviewServicing {
                 )
             }
             if xy.suffix(1) != "." {
-                let stat = stats(in: unstaged, path: path.display)
+                let stat = unstagedByPath[path.display]
                 comparisons.append(
                     ComparisonSummary(
                         kind: .unstaged,

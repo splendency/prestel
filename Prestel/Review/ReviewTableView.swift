@@ -11,17 +11,12 @@ protocol ReviewDiffCoordinating: AnyObject {
 
 /// Sticky math for an expanded file header. Warp overlays a second header and
 /// hides the original; we keep the original in layout and translate it so the
-/// row is never duplicated. The header is translucent, so the diff is culled
-/// by the same offset and never draws through it.
+/// row is never duplicated. The diff is culled by the same offset so scrolled
+/// content never intersects the translated header.
 enum ReviewFileStickyMetrics {
-    static let headerHeight: CGFloat = 40
-    static let headerCornerRadius: CGFloat = 7
+    static let headerHeight: CGFloat = 30
     /// Breathing room between a file's header and its expanded diff surface.
     static let diffTopSpacing: CGFloat = 6
-    /// Same fill as a selected sidebar tab.
-    static let expandedHeaderFill = Color.primary.opacity(0.16)
-    /// Same fill as a hovered sidebar tab.
-    static let hoverHeaderFill = Color.primary.opacity(0.075)
 
     /// Offset applied to the original header so it stays `sidebarInset` below
     /// the list header while its file is on screen, then is pushed out by the
@@ -44,12 +39,12 @@ enum ReviewFileStickyMetrics {
     }
 }
 
-/// File header row (40pt) for the SwiftUI review file list. Mirrors the old
-/// AppKit header: disclosure chevron, basename + status subtitle, +/− counts,
-/// and a file-actions menu. Tapping anywhere but the menu toggles.
+/// File header row for the SwiftUI review file list. Tapping anywhere but the
+/// file-actions menu toggles.
 struct ReviewFileHeaderRow: View {
     let file: ChangedFile
     let expanded: Bool
+    let hovered: Bool
     let indexLocked: Bool
     let onToggle: () -> Void
     let onStage: () -> Void
@@ -60,128 +55,84 @@ struct ReviewFileHeaderRow: View {
     let onCopyAbsolute: () -> Void
     let onCopyPatch: () -> Void
 
-    @State private var isHovered = false
-    @State private var isChevronHovered = false
-    @State private var isStageHovered = false
-    @State private var isMenuHovered = false
+    @FocusState private var isMenuFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onToggle) {
-                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+        Button(action: onToggle) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(isChevronHovered ? Color.primary : Color.primary.opacity(0.72))
-                    .contentTransition(.identity)
-                    .transaction { $0.animation = nil }
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(ReviewHeaderIconButtonStyle(isHovered: isChevronHovered))
-            .onHover { isChevronHovered = $0 }
-            .help(expanded ? "Collapse file" : "Expand file")
-            .padding(.leading, 8)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(file.identityPath.basename)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack(spacing: 5) {
-                    Text(file.metadataLabel)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: expanded)
+                    .frame(width: 18)
+                HStack(spacing: 0) {
+                    if let parent = lastParentComponent {
+                        Text(parent)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                        Text("/")
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                    Text(file.identityPath.basename)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if !file.hasBinaryComparison {
-                        Text("·")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                            .fixedSize()
-                        HStack(spacing: 5) {
-                            Text("+\(file.additions)")
-                                .foregroundStyle(AppColors.reviewAddition)
-                            Text("−\(file.deletions)")
-                                .foregroundStyle(AppColors.reviewDeletion)
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .fixedSize()
+                        .layoutPriority(1)
+                }
+                .font(.system(size: 13, weight: .medium))
+                Spacer(minLength: 0)
+                if file.showsLineCounts {
+                    HStack(spacing: 10) {
+                        Text("+\(file.additions)")
+                            .foregroundStyle(AppColors.reviewAddition)
+                        Text("−\(file.deletions)")
+                            .foregroundStyle(AppColors.reviewDeletion)
                     }
+                    .font(.system(size: 11, weight: .medium))
+                    .fixedSize()
+                    .frame(minWidth: 26, alignment: .trailing)
+                    .opacity(hovered || isMenuFocused ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.12), value: hovered || isMenuFocused)
+                } else {
+                    Color.clear.frame(width: 26, height: 1)
                 }
             }
-            .padding(.leading, 6)
-            .help(pathHelp)
-
-            Spacer(minLength: 8)
-
-            if file.canStage || file.canUnstage {
-                let stages = file.canStage
-                let symbol = stages ? "plus" : "minus"
-                let label = stages
-                    ? (file.isStaged ? "Stage remaining changes" : "Stage file")
-                    : "Unstage file"
-                Button {
-                    if stages { onStage() } else { onUnstage() }
-                } label: {
-                    Image(systemName: symbol)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(isStageHovered ? Color.primary : Color.primary.opacity(0.72))
-                        .contentTransition(.identity)
-                        .transaction { $0.animation = nil }
-                        .frame(width: 24, height: 24)
-                }
-                .buttonStyle(ReviewHeaderIconButtonStyle(isHovered: isStageHovered))
-                .disabled(indexLocked)
-                .opacity(indexLocked ? 0.35 : 1)
-                .onHover { isStageHovered = $0 }
-                .help(label)
-                .accessibilityLabel(label)
-                .padding(.leading, 4)
-            }
-
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: ReviewFileStickyMetrics.headerHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SymbolPressStyle())
+        .help(pathHelp)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(expanded ? "expanded" : "collapsed")
+        .overlay(alignment: .trailing) {
             Menu {
                 fileMenuItems
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(isMenuHovered ? Color.primary : Color.primary.opacity(0.72))
-                    .frame(width: 24, height: 24)
-                    .background {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.primary.opacity(isMenuHovered ? 0.08 : 0))
-                            .animation(.easeInOut(duration: 0.14), value: isMenuHovered)
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(SymbolPressStyle())
             .menuIndicator(.hidden)
-            .onHover { isMenuHovered = $0 }
+            .focused($isMenuFocused)
+            .opacity(hovered || isMenuFocused ? 1 : 0.01)
+            .animation(.easeInOut(duration: 0.12), value: hovered || isMenuFocused)
+            .allowsHitTesting(hovered || isMenuFocused)
             .help("File actions")
             .accessibilityLabel("File actions")
-            .padding(.leading, 2)
-            .padding(.trailing, 8)
+            .padding(.trailing, 6)
         }
-        .frame(height: ReviewFileStickyMetrics.headerHeight)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: ReviewFileStickyMetrics.headerCornerRadius, style: .continuous)
-                .fill(backgroundColor)
-                .animation(.easeInOut(duration: 0.14), value: isHovered)
-                .animation(.easeInOut(duration: 0.16), value: expanded)
-        }
-        .contentShape(
-            .interaction,
-            RoundedRectangle(cornerRadius: ReviewFileStickyMetrics.headerCornerRadius, style: .continuous)
-        )
-        .onHover { isHovered = $0 }
-        .onTapGesture(perform: onToggle)
         .contextMenu {
             fileMenuItems
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(file.identityPath.basename), \(file.metadataLabel)")
-        .accessibilityValue(expanded ? "expanded" : "collapsed")
-        .accessibilityAction(named: expanded ? "Collapse" : "Expand", onToggle)
     }
 
     @ViewBuilder
@@ -208,34 +159,20 @@ struct ReviewFileHeaderRow: View {
         Button("Copy Patch", action: onCopyPatch)
     }
 
-    private var backgroundColor: Color {
-        if expanded {
-            return ReviewFileStickyMetrics.expandedHeaderFill
+    private var lastParentComponent: String? {
+        file.identityPath.display.split(separator: "/").dropLast().last.map(String.init)
+    }
+
+    private var accessibilityLabel: String {
+        var parts = [file.identityPath.basename, file.metadataLabel]
+        if file.showsLineCounts {
+            parts.append("\(file.additions) additions, \(file.deletions) deletions")
         }
-        if isHovered {
-            return ReviewFileStickyMetrics.hoverHeaderFill
-        }
-        return .clear
+        return parts.joined(separator: ", ")
     }
 
     private var pathHelp: String {
         file.oldPath.map { "\($0.display) → \(file.identityPath.display)" } ?? file.identityPath.display
-    }
-}
-
-/// Crisp hover/press pill without `.plain`'s opacity flash on press or
-/// implicit symbol cross-fade when icons swap (e.g. `+` ↔ `−`).
-private struct ReviewHeaderIconButtonStyle: ButtonStyle {
-    var isHovered: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : (isHovered ? 0.08 : 0)))
-                    .animation(.easeInOut(duration: 0.14), value: isHovered)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 }
 
@@ -244,30 +181,49 @@ private struct ReviewHeaderIconButtonStyle: ButtonStyle {
 struct ReviewFileCard: View {
     @ObservedObject var model: CodeReviewModel
     var file: ChangedFile
-    var paneHeight: CGFloat
+    var paneWidth: CGFloat
     var onEscape: () -> Void
-    var onCollapseWhilePinned: () -> Void
+    /// Receives the header's pinned offset so the list can scroll back by exactly that much.
+    var onCollapseWhilePinned: (CGFloat) -> Void
 
     @State private var stickyOffset: CGFloat = 0
+    @State private var hovered = false
+    @State private var prepared: (key: CodeReviewModel.DocumentKey, document: PreparedReviewDocument)?
 
     private var expanded: Bool {
         model.presentation.expandedFileIDs.contains(file.id)
     }
 
     var body: some View {
+        let key: CodeReviewModel.DocumentKey? = expanded && model.loadState == .ready
+            ? model.documentKey(for: file, width: paneWidth)
+            : nil
+        // A prepared document keeps painting across width-only resizes,
+        // reveals and the close slide; different repo/file/revisions fall back
+        // to the placeholder until their own document arrives.
+        let activePrepared: (key: CodeReviewModel.DocumentKey, document: PreparedReviewDocument)? = {
+            if let key, let cached = model.cachedDocument(key) { return (key, cached) }
+            guard let prepared else { return nil }
+            guard let key else { return prepared }
+            return prepared.key.sameContent(as: key) ? prepared : nil
+        }()
+        let paneHeight = expanded ? activePrepared?.document.layout.height ?? 0 : 0
         // Snapshot Sendable values for the visualEffect closure below, which
         // cannot reference main-actor-isolated view state.
-        let visualExpanded = expanded
+        let showsBody = expanded && activePrepared != nil
+        let visualExpanded = showsBody
         let visualPaneHeight = paneHeight
         // State-driven value now feeds the diff's drawing cull. Header position
         // is synchronous (visualEffect below). Same math, same numbers.
-        let offset = expanded ? stickyOffset : 0
+        let offset = showsBody ? stickyOffset : 0
         // A stale offset from a fast fling must never cull the whole pane.
         let cull = min(ReviewFileStickyMetrics.contentCull(headerOffset: offset), max(paneHeight - 1, 0))
-        VStack(spacing: expanded ? ReviewFileStickyMetrics.diffTopSpacing : 0) {
+        let showsClipDivider = showsBody && offset > 0.5 && offset < paneHeight - 0.5
+        VStack(spacing: showsBody ? ReviewFileStickyMetrics.diffTopSpacing : 0) {
             ReviewFileHeaderRow(
                 file: file,
                 expanded: expanded,
+                hovered: hovered,
                 indexLocked: model.snapshot?.waitingOnIndexLock == true,
                 onToggle: toggle,
                 onStage: { model.stageFile(file) },
@@ -278,6 +234,15 @@ struct ReviewFileCard: View {
                 onCopyAbsolute: { model.copyPath(file, absolute: true) },
                 onCopyPatch: { model.copyPatch(for: file) }
             )
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(height: 1)
+                    .offset(y: ReviewFileStickyMetrics.diffTopSpacing)
+                    .opacity(showsClipDivider ? 1 : 0)
+                    .animation(.easeOut(duration: 0.18), value: showsClipDivider)
+                    .allowsHitTesting(false)
+            }
             .visualEffect { content, proxy in
                 // Synchronous with the scroll pass: no @State round-trip, so
                 // fast flings can't leave the header a frame behind to snap
@@ -298,57 +263,83 @@ struct ReviewFileCard: View {
             .zIndex(1)
 
             if expanded {
-                ReviewDiffHost(
-                    model: model,
-                    file: file,
-                    topCull: cull,
-                    onEscape: onEscape,
-                    onFocusChange: { _ in }
-                )
-                .frame(height: paneHeight, alignment: .top)
+                Group {
+                    if let activePrepared {
+                        ReviewDiffHost(
+                            model: model,
+                            file: file,
+                            preparedKey: activePrepared.key,
+                            document: activePrepared.document,
+                            topCull: cull,
+                            onEscape: onEscape,
+                            onFocusChange: { _ in }
+                        )
+                        .frame(height: paneHeight, alignment: .top)
+                        // The cull keeps a 1pt row and lags a frame; once the pane's
+                        // bottom is behind the pinned header, nothing of it may show.
+                        .visualEffect { content, proxy in
+                            let maxY = proxy.frame(in: .scrollView(axis: .vertical)).maxY
+                            let hidden = maxY <= ShellMetrics.sidebarInset
+                                + ReviewFileStickyMetrics.headerHeight
+                                + ReviewFileStickyMetrics.diffTopSpacing
+                            return content.opacity(hidden ? 0 : 1)
+                        }
+                    } else {
+                        Color.clear.frame(height: 0)
+                    }
+                }
+                .task(id: model.bodyRequest(for: file)) {
+                    await model.loadBodies(for: file)
+                }
+                .task(id: key) {
+                    guard let key, prepared?.key != key else { return }
+                    guard let document = await model.prepareDocument(key), !Task.isCancelled else { return }
+                    prepared = (key, document)
+                }
             }
         }
         .animation(nil, value: stickyOffset)
-        .onGeometryChange(for: CGRect.self) { proxy in
-            proxy.frame(in: .scrollView(axis: .vertical))
-        } action: { frame in
-            let next: CGFloat
-            if expanded {
-                next = ReviewFileStickyMetrics.headerOffset(
+        .onChange(of: expanded) { _, nowExpanded in
+            if !nowExpanded { prepared = nil }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            let frame = proxy.frame(in: .scrollView(axis: .vertical))
+            if visualExpanded {
+                return ReviewFileStickyMetrics.headerOffset(
                     sectionMinY: frame.minY,
                     sectionMaxY: frame.maxY,
                     pinTop: ShellMetrics.sidebarInset
                 )
-            } else {
-                next = 0
             }
+            return 0
+        } action: { next in
             if abs(next - stickyOffset) > 0.01 {
                 stickyOffset = next
             }
         }
+        // The list has no spacing of its own so the gap between files still hovers a file.
+        .padding(.vertical, ShellMetrics.sidebarInset / 2)
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
     }
 
     private func toggle() {
-        let collapsingPinned = expanded && stickyOffset > 0.5
+        let pinnedOffset = expanded ? stickyOffset : 0
         model.toggleFile(file.id)
-        if collapsingPinned {
-            onCollapseWhilePinned()
+        if pinnedOffset > 0.5 {
+            onCollapseWhilePinned(pinnedOffset)
         }
     }
 }
 
-struct ReviewDiffHost: NSViewRepresentable, Equatable {
+struct ReviewDiffHost: NSViewRepresentable {
     @ObservedObject var model: CodeReviewModel
     var file: ChangedFile
+    var preparedKey: CodeReviewModel.DocumentKey
+    var document: PreparedReviewDocument
     var topCull: CGFloat = 0
     var onEscape: () -> Void
     var onFocusChange: (Bool) -> Void
-
-    /// Model-driven reloads flow through the observed object; scroll tracking
-    /// only updates `topCull`, which drawing applies without reloading the diff document.
-    static nonisolated func == (lhs: ReviewDiffHost, rhs: ReviewDiffHost) -> Bool {
-        lhs.file.id == rhs.file.id && abs(lhs.topCull - rhs.topCull) < 0.01
-    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(model: model, onEscape: onEscape, onFocusChange: onFocusChange)
@@ -360,20 +351,40 @@ struct ReviewDiffHost: NSViewRepresentable, Equatable {
         return view
     }
 
+    private func fileHighlights() -> [String: HighlightedSource] {
+        var result: [String: HighlightedSource] = [:]
+        for comparison in file.comparisons {
+            let key = reviewDiffKey(file.id, comparison.kind)
+            if let old = model.highlights["old:\(key)"] { result["old:\(key)"] = old }
+            if let new = model.highlights["new:\(key)"] { result["new:\(key)"] = new }
+        }
+        return result
+    }
+
     func updateNSView(_ nsView: ReviewDiffPane, context: Context) {
         context.coordinator.model = model
         context.coordinator.onEscape = onEscape
         context.coordinator.onFocusChange = onFocusChange
         nsView.coordinator = context.coordinator
         nsView.setTopCull(topCull)
-        let reloadKey = Coordinator.ReloadKey(model: model, file: file)
+        let highlights = fileHighlights()
+        let reloadKey = Coordinator.ReloadKey(
+            key: preparedKey,
+            highlightTokens: file.comparisons.flatMap { comparison -> [String?] in
+                let key = reviewDiffKey(file.id, comparison.kind)
+                let old = highlights["old:\(key)"].map { "\($0.identity):\($0.appearanceGeneration)" }
+                let new = highlights["new:\(key)"].map { "\($0.identity):\($0.appearanceGeneration)" }
+                return [old, new]
+            }
+        )
         if context.coordinator.lastReloadKey != reloadKey {
             context.coordinator.lastReloadKey = reloadKey
             nsView.reload(
-                rows: ReviewDocumentBuilder.bodyRows(file: file, diffs: model.diffs, presentation: model.presentation),
-                highlights: model.highlights,
+                rows: document.rows,
+                highlights: highlights,
                 showWhitespace: model.showWhitespace,
-                file: file
+                file: file,
+                prepared: document
             )
         }
     }
@@ -385,27 +396,8 @@ struct ReviewDiffHost: NSViewRepresentable, Equatable {
     @MainActor
     final class Coordinator: NSObject, ReviewDiffCoordinating {
         struct ReloadKey: Equatable {
-            var file: ChangedFile
-            var diffRevisions: [String?]
+            var key: CodeReviewModel.DocumentKey
             var highlightTokens: [String?]
-            var revealedContext: Set<Int>
-            var showWhitespace: Bool
-
-            @MainActor
-            init(model: CodeReviewModel, file: ChangedFile) {
-                self.file = file
-                self.diffRevisions = file.comparisons.map {
-                    model.diffs[reviewDiffKey(file.id, $0.kind)]?.revision
-                }
-                self.highlightTokens = file.comparisons.flatMap { comparison -> [String?] in
-                    let key = reviewDiffKey(file.id, comparison.kind)
-                    let old = model.highlights["old:\(key)"].map { "\($0.identity):\($0.appearanceGeneration)" }
-                    let new = model.highlights["new:\(key)"].map { "\($0.identity):\($0.appearanceGeneration)" }
-                    return [old, new]
-                }
-                self.revealedContext = model.presentation.revealedContext[file.id] ?? []
-                self.showWhitespace = model.showWhitespace
-            }
         }
 
         var model: CodeReviewModel
@@ -545,13 +537,30 @@ enum ReviewHighlightMapper {
         let lineLength = (lineText as NSString).length
         guard lineLength > 0, !source.spans.isEmpty else { return nil }
         let lineEnd = lineStart + lineLength
+        // Enumerated attribute runs are ordered and non-overlapping, so only
+        // the spans intersecting this line need scanning.
+        var low = 0
+        var high = source.spans.count
+        while low < high {
+            let middle = (low + high) / 2
+            let span = source.spans[middle]
+            if span.utf16Start + span.utf16Length > lineStart {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
         var out: [ReviewHighlightRun] = []
         out.reserveCapacity(4)
-        for span in source.spans {
+        var index = low
+        while index < source.spans.count {
+            let span = source.spans[index]
+            index += 1
             guard span.utf16Length > 0 else { continue }
             let spanStart = span.utf16Start
+            if spanStart >= lineEnd { break }
             let spanEnd = spanStart + span.utf16Length
-            if spanEnd <= lineStart || spanStart >= lineEnd { continue }
+            if spanEnd <= lineStart { continue }
             let clippedStart = max(spanStart, lineStart)
             let clippedEnd = min(spanEnd, lineEnd)
             guard clippedStart < clippedEnd else { continue }
@@ -708,9 +717,10 @@ final class ReviewDiffPane: NSView, ReviewFocusOwning {
         rows: [ReviewDocumentRow],
         highlights: [String: HighlightedSource],
         showWhitespace: Bool,
-        file: ChangedFile
+        file: ChangedFile,
+        prepared: PreparedReviewDocument? = nil
     ) {
-        document.reload(rows: rows, highlights: highlights, showWhitespace: showWhitespace, file: file)
+        document.reload(rows: rows, highlights: highlights, showWhitespace: showWhitespace, file: file, prepared: prepared)
         layoutDocument()
     }
 
@@ -951,18 +961,60 @@ private final class ReviewDiffDocumentView: NSView {
         rows: [ReviewDocumentRow],
         highlights: [String: HighlightedSource],
         showWhitespace: Bool,
-        file: ChangedFile?
+        file: ChangedFile?,
+        prepared: PreparedReviewDocument? = nil
     ) {
         self.rows = rows
         self.highlights = highlights
         self.showWhitespace = showWhitespace
         self.file = file
-        isMessageOnly = !rows.contains(where: { if case .code = $0 { return true }; return false })
-        sizeToFit(width: max(frame.width, 1))
+        if let prepared {
+            isMessageOnly = prepared.isMessageOnly
+            usesPreparedLayout = true
+            layout = prepared.layout
+            let size = NSSize(width: max(frame.width, 1), height: max(layout.height, 1))
+            if frame.size != size {
+                setFrameSize(size)
+            }
+            placeDrawingSlice()
+            drawingSlice.needsDisplay = true
+        } else {
+            isMessageOnly = !rows.contains(where: { if case .code = $0 { return true }; return false })
+            usesPreparedLayout = false
+            lastLayoutWidth = -1
+            sizeToFit(width: max(frame.width, 1))
+        }
     }
+
+    private var lastLayoutWidth: CGFloat = -1
+    private var usesPreparedLayout = false
 
     func sizeToFit(width: CGFloat) {
         let targetWidth = max(width, 1)
+        if usesPreparedLayout {
+            // The layout belongs to the prepared document; resizing only
+            // re-frames, a fresh document arrives from the preparer instead.
+            guard targetWidth > 1 else {
+                placeDrawingSlice()
+                return
+            }
+            let size = NSSize(width: targetWidth, height: max(layout.height, 1))
+            if frame.size != size {
+                setFrameSize(size)
+            }
+            placeDrawingSlice()
+            return
+        }
+        guard targetWidth > 1 else {
+            placeDrawingSlice()
+            return
+        }
+        let normalized = ReviewDiffLayout.normalizedWidth(targetWidth)
+        guard normalized != lastLayoutWidth else {
+            placeDrawingSlice()
+            return
+        }
+        lastLayoutWidth = normalized
         layout = ReviewDiffLayout.layout(rows: rows, width: targetWidth, showWhitespace: showWhitespace)
         let size = NSSize(width: targetWidth, height: max(layout.height, 1))
         if frame.size != size {

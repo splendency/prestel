@@ -654,6 +654,7 @@ enum ShellMetrics {
 
     static let navigationWidth: CGFloat = 92
     static let navigationHeight: CGFloat = 32
+    static let toolbarHeight: CGFloat = 52
     static let chromeTop: CGFloat = 21.5
     static let chromeTrailing: CGFloat = 24
     static let chromeGap: CGFloat = 8

@@ -3,6 +3,12 @@ import QuartzCore
 import SwiftTerm
 import SwiftUI
 
+enum PrestelMono {
+    static func font(size: CGFloat) -> NSFont {
+        NSFont(name: "JetBrainsMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+}
+
 /// Terminal text size only. Chrome (tabs, search, traffic lights, buttons)
 /// stays at a fixed point size; the window resizes to preserve the PTY grid
 /// so zooming never rewraps lines or shifts content. Instant, no animation.
@@ -32,7 +38,7 @@ enum TerminalFontSize {
     }
 
     static func font() -> NSFont {
-        .monospacedSystemFont(ofSize: current, weight: .regular)
+        PrestelMono.font(size: current)
     }
 
     @discardableResult

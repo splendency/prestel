@@ -53,8 +53,6 @@ private struct FooterIconButton: View {
     var isOn = false
     let action: () -> Void
 
-    @State private var isHovered = false
-
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
@@ -63,15 +61,13 @@ private struct FooterIconButton: View {
                 .frame(width: FooterMetrics.iconSide, height: FooterMetrics.iconSide)
                 .background {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isOn ? Color.accentColor.opacity(0.16) : Color.primary.opacity(isHovered ? 0.075 : 0))
-                        .animation(.easeInOut(duration: 0.14), value: isHovered)
+                        .fill(isOn ? Color.accentColor.opacity(0.16) : Color.clear)
                         .animation(.easeInOut(duration: 0.16), value: isOn)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SymbolPressStyle())
         .focusable(false)
-        .onHover { isHovered = $0 }
         .help(help)
         .accessibilityLabel(help)
     }
@@ -148,7 +144,7 @@ private struct SpaceMenu: View {
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(SymbolPressStyle())
         .menuIndicator(.hidden)
         .fixedSize(horizontal: false, vertical: true)
         .focusable(false)

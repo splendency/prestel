@@ -128,6 +128,41 @@ struct GitParsingTests {
         #expect(files[0].metadataLabel.contains("Staged + unstaged"))
     }
 
+    @Test func catalogRenameFallsBackToNumstatOriginWhenPathsDiffer() {
+        var data = Data()
+        data.append(contentsOf: Array("2 R. N... 100644 100644 100644 old new R100 New.swift".utf8))
+        data.append(0)
+        data.append(contentsOf: Array("Old.swift".utf8))
+        data.append(0)
+        let status = GitStatusParser.parse(data)
+        let record = GitNumstatParser.Record(
+            additions: 7,
+            deletions: 2,
+            path: ReviewPath.from("Other.swift"),
+            origPath: ReviewPath.from("Old.swift"),
+            isBinary: false
+        )
+        let files = GitRepositoryService.catalog(status: status, staged: [record], unstaged: [])
+        #expect(files.count == 1)
+        let staged = files[0].comparisons.first { $0.kind == .staged }
+        #expect(staged?.additions == 7)
+        #expect(staged?.deletions == 2)
+    }
+
+    @Test func catalogPrefersFirstDuplicateNumstatRecord() {
+        var data = Data()
+        data.append(contentsOf: Array("1 .M N... 100644 100644 100644 h i Dup.swift".utf8))
+        data.append(0)
+        let status = GitStatusParser.parse(data)
+        let first = GitNumstatParser.Record(additions: 3, deletions: 1, path: ReviewPath.from("Dup.swift"), origPath: nil, isBinary: false)
+        let second = GitNumstatParser.Record(additions: 9, deletions: 9, path: ReviewPath.from("Dup.swift"), origPath: nil, isBinary: false)
+        let files = GitRepositoryService.catalog(status: status, staged: [], unstaged: [first, second])
+        #expect(files.count == 1)
+        let unstaged = files[0].comparisons.first { $0.kind == .unstaged }
+        #expect(unstaged?.additions == 3)
+        #expect(unstaged?.deletions == 1)
+    }
+
     @Test func fixtureRepositoryProducesStagedUnstagedAndUntrackedFiles() async throws {
         let root = try GitFixture.make()
         defer { try? FileManager.default.removeItem(atPath: root) }
