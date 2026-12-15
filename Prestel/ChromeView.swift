@@ -251,6 +251,8 @@ private struct ChromeGlass: ViewModifier {
 
 extension View {
     /// `interactive` gives header buttons the system glass press response.
+    /// Don't put interactive glass inside a `ViewThatFits`: it can lose its press
+    /// (the Code Review bar did). Measure the width and pick the layout instead.
     func chromeGlass(interactive: Bool = false) -> some View {
         modifier(ChromeGlass(interactive: interactive))
     }
