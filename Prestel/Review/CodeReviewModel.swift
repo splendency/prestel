@@ -330,6 +330,57 @@ final class CodeReviewModel: ObservableObject {
         }
     }
 
+    func localBranches() async -> [BranchSummary] {
+        guard let key = snapshot?.revision.key else { return [] }
+        do {
+            return try await service.localBranches(in: key)
+        } catch {
+            diagnostic = Self.commitNotice(error)
+            return []
+        }
+    }
+
+    func switchBranch(to branch: String) {
+        guard let snapshot, !snapshot.waitingOnIndexLock, branch != snapshot.revision.branchName else { return }
+        let key = snapshot.revision.key
+        enqueueIndexMutation(key: key, evictFileIDs: Set(snapshot.files.map(\.id))) {
+            do {
+                try await self.service.switchBranch(in: key, to: branch)
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t switch to “\(branch)”"
+                alert.informativeText = Self.switchFailureText(error)
+                alert.runModal()
+                throw error
+            }
+        }
+    }
+
+    func addToGitignore(_ file: ChangedFile) {
+        guard file.kind == .untracked, file.identityPath.isLossless, let key = snapshot?.revision.key else { return }
+        Task {
+            do {
+                try await service.addToGitignore(in: key, path: file.identityPath.display)
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t add “\(file.identityPath.basename)” to .gitignore"
+                alert.informativeText = Self.commitNotice(error)
+                alert.runModal()
+            }
+            refresh(userInitiated: false)
+        }
+    }
+
+    private static func switchFailureText(_ error: Error) -> String {
+        if case GitRunnerError.failed(_, let stderr) = error {
+            let text = stderr.split(whereSeparator: \.isNewline)
+                .filter { !$0.lowercased().hasPrefix("hint:") }
+                .joined(separator: "\n")
+            if !text.isEmpty { return text }
+        }
+        return commitNotice(error)
+    }
+
     private func applyOptimisticUpdate(for updates: [String: ChangedFile]) {
         guard var current = snapshot, !updates.isEmpty else { return }
         current.files = current.files.map { updates[$0.id] ?? $0 }

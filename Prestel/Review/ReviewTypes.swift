@@ -493,6 +493,14 @@ struct CommitDraft: Equatable {
     var push: Bool { action.pushes }
 }
 
+struct BranchSummary: Equatable, Sendable, Identifiable {
+    var name: String
+    var author: String
+    var date: Date
+
+    var id: String { name }
+}
+
 protocol GitReviewServicing: Sendable {
     func resolveRepository(directory: String) async throws -> RepositoryKey?
     func loadCatalog(for key: RepositoryKey, generation: UInt64) async throws -> ReviewSnapshot
@@ -509,6 +517,9 @@ protocol GitReviewServicing: Sendable {
     func commit(in key: RepositoryKey, paths: [String], message: String, push: Bool, stagedOnly: Bool) async throws -> CommitOutcome
     /// The remote’s page for opening a pull request from the current branch.
     func pullRequestURL(for key: RepositoryKey) async -> URL?
+    func localBranches(in key: RepositoryKey) async throws -> [BranchSummary]
+    func switchBranch(in key: RepositoryKey, to branch: String) async throws
+    func addToGitignore(in key: RepositoryKey, path: String) async throws
 }
 
 extension GitReviewServicing {
@@ -533,6 +544,12 @@ extension GitReviewServicing {
     }
 
     func pullRequestURL(for key: RepositoryKey) async -> URL? { nil }
+
+    func localBranches(in key: RepositoryKey) async throws -> [BranchSummary] { [] }
+
+    func switchBranch(in key: RepositoryKey, to branch: String) async throws {}
+
+    func addToGitignore(in key: RepositoryKey, path: String) async throws {}
 }
 
 protocol RepositoryWatching: Sendable {

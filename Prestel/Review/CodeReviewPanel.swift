@@ -218,10 +218,7 @@ struct CodeReviewPanel: View {
                 .lineLimit(1)
                 .help(snapshot.revision.key.worktreeRoot)
             HStack(spacing: 5) {
-                Text(branchLabel(snapshot))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                BranchPopUp(model: model, revision: snapshot.revision, title: branchLabel(snapshot))
                 if !isCleanStatus {
                     Text("·")
                         .foregroundStyle(.tertiary)
@@ -442,6 +439,251 @@ private struct ReviewMenuButton: View {
         let actions: [() -> Void]
         init(actions: [() -> Void]) { self.actions = actions }
         @objc func run(_ item: NSMenuItem) { actions[item.tag]() }
+    }
+}
+
+private struct BranchPopUp: View {
+    @ObservedObject var model: CodeReviewModel
+    var revision: RepositoryRevision
+    var title: String
+    @State private var hovered = false
+    @State private var isPresented = false
+    @State private var dismissedAt = Date.distantPast
+    @State private var branches: [BranchSummary] = []
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if revision.isDetached {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+            } else {
+                Image(nsImage: BranchGlyph.image)
+                    .resizable()
+                    .frame(width: 13, height: 13)
+            }
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .frame(height: 1)
+                        .offset(y: -1)
+                        .opacity(hovered || isPresented ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.14), value: hovered || isPresented)
+                }
+        }
+        .foregroundStyle(.secondary)
+        .contentShape(Rectangle())
+        .overlay { MouseDownView { _ in toggle() } }
+        .onHover { hovering in
+            hovered = hovering
+            if hovering { loadBranches() }
+        }
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            BranchPicker(branches: branches, current: revision.isDetached ? nil : revision.branchName) { name in
+                isPresented = false
+                model.switchBranch(to: name)
+            }
+        }
+        .onChange(of: isPresented) { _, shown in
+            if !shown { dismissedAt = .now }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Switch Branch")
+        .accessibilityAction { toggle() }
+    }
+
+    private func toggle() {
+        // A click on the label while open first dismisses the popover; don't reopen it.
+        guard Date.now.timeIntervalSince(dismissedAt) > 0.3 else { return }
+        isPresented.toggle()
+        if isPresented { loadBranches() }
+    }
+
+    private func loadBranches() {
+        Task { branches = await model.localBranches() }
+    }
+}
+
+private struct BranchPicker: View {
+    var branches: [BranchSummary]
+    var current: String?
+    var onPick: (String) -> Void
+    @State private var query = ""
+    @State private var selection: String?
+    @FocusState private var findFocused: Bool
+
+    private static let rowHeight: CGFloat = 46
+    private static let headerHeight: CGFloat = 28
+
+    private var matches: [BranchSummary] {
+        query.isEmpty ? branches : branches.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+    private var currentBranch: BranchSummary? { matches.first { $0.name == current } }
+    private var others: [BranchSummary] { matches.filter { $0.name != current } }
+    private var order: [String] { (currentBranch.map { [$0.name] } ?? []) + others.map(\.name) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            findField
+                .padding(10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let currentBranch {
+                        header("Current Branch")
+                        row(currentBranch)
+                    }
+                    if !others.isEmpty {
+                        header("Branches")
+                        ForEach(others) { row($0) }
+                    }
+                    if order.isEmpty {
+                        Text(branches.isEmpty ? "Loading Branches…" : "No Matching Branches")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(listHeight, 420))
+        }
+        .frame(width: 320)
+        .onAppear {
+            findFocused = true
+            resetSelection()
+        }
+        .onChange(of: query) { resetSelection() }
+        .onChange(of: branches) { resetSelection() }
+    }
+
+    private var listHeight: CGFloat {
+        let headers = (currentBranch == nil ? 0 : 1) + (others.isEmpty ? 0 : 1)
+        let rows = max(order.count, 1)
+        return CGFloat(headers) * Self.headerHeight + CGFloat(rows) * Self.rowHeight + 8
+    }
+
+    private var findField: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 16, height: 16)
+            TextField("Find", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused($findFocused)
+                .onSubmit { if let selection { onPick(selection) } }
+                .onKeyPress(.downArrow) { move(1); return .handled }
+                .onKeyPress(.upArrow) { move(-1); return .handled }
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 9)
+        .frame(height: ShellMetrics.searchHeight)
+        .background { Capsule().fill(.quaternary) }
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 4)
+            .frame(height: Self.headerHeight, alignment: .bottomLeading)
+    }
+
+    private func row(_ branch: BranchSummary) -> some View {
+        Button {
+            onPick(branch.name)
+        } label: {
+            HStack(spacing: 10) {
+                Image(nsImage: BranchGlyph.image)
+                    .resizable()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(branch.name)
+                        .font(.system(size: 13, weight: .medium))
+                        .truncationMode(.middle)
+                    Text("\(Text(branch.author).fontWeight(.semibold)) committed \(Self.dateText(branch.date))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.middle)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: Self.rowHeight)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(selection == branch.name ? 0.08 : 0))
+                    .animation(.easeInOut(duration: 0.14), value: selection == branch.name)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { if $0 { selection = branch.name } }
+    }
+
+    private func move(_ step: Int) {
+        guard !order.isEmpty else { return }
+        let index = selection.flatMap { order.firstIndex(of: $0) } ?? -step
+        selection = order[min(max(index + step, 0), order.count - 1)]
+    }
+
+    private func resetSelection() {
+        selection = others.first?.name ?? currentBranch?.name
+    }
+
+    static func dateText(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(date: .long, time: .omitted)
+    }
+}
+
+private enum BranchGlyph {
+    static let image: NSImage = {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: true) { rect in
+            let unit = rect.width / 16
+            func point(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
+            NSColor.black.set()
+            let lines = NSBezierPath()
+            lines.lineWidth = 1.05 * unit
+            lines.lineCapStyle = .round
+            lines.move(to: point(3.5, 3))
+            lines.line(to: point(3.5, 13))
+            lines.move(to: point(12.5, 3.75))
+            lines.curve(to: point(8, 8.25), controlPoint1: point(12.5, 7.25), controlPoint2: point(11, 8.25))
+            lines.curve(to: point(3.5, 11.5), controlPoint1: point(5, 8.25), controlPoint2: point(3.5, 9.25))
+            lines.stroke()
+            for center in [point(3.5, 3), point(12.5, 3.75), point(3.5, 13)] {
+                let radius = 1.6 * unit
+                NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+}
+
+private struct MouseDownView: NSViewRepresentable {
+    var onMouseDown: (NSView) -> Void
+
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+
+    func updateNSView(_ view: Catcher, context: Context) { view.onMouseDown = onMouseDown }
+
+    final class Catcher: NSView {
+        var onMouseDown: ((NSView) -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { onMouseDown?(self) }
     }
 }
 

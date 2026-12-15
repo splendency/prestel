@@ -29,6 +29,13 @@ struct GitParsingTests {
         #expect(parsed.untracked.map(\.display) == ["untracked.txt"])
     }
 
+    @Test func gitignorePatternMatchesOnlyThatPath() {
+        #expect(GitRepositoryService.gitignorePattern(for: "build/out.log") == "/build/out.log")
+        #expect(GitRepositoryService.gitignorePattern(for: "#a [b]*?\\c.txt") == "/#a \\[b]\\*\\?\\\\c.txt")
+        #expect(GitRepositoryService.gitignorePattern(for: "!keep ") == "/!keep\\ ")
+        #expect(GitRepositoryService.gitignorePattern(for: "a\nb") == nil)
+    }
+
     @Test func porcelainV2KeepsNewlinesInsideNulTerminatedPaths() {
         var data = Data()
         data.append(contentsOf: Array("? ".utf8))

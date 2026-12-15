@@ -54,6 +54,7 @@ struct ReviewFileHeaderRow: View {
     let onCopyRelative: () -> Void
     let onCopyAbsolute: () -> Void
     let onCopyPatch: () -> Void
+    let onAddToGitignore: () -> Void
 
     @FocusState private var isMenuFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -157,6 +158,11 @@ struct ReviewFileHeaderRow: View {
         Button("Reveal in Finder", action: onReveal)
             .disabled(!file.identityPath.isLossless)
         Button("Copy Patch", action: onCopyPatch)
+        if file.kind == .untracked {
+            Divider()
+            Button("Add to .gitignore", action: onAddToGitignore)
+                .disabled(!file.identityPath.isLossless)
+        }
     }
 
     private var lastParentComponent: String? {
@@ -232,7 +238,8 @@ struct ReviewFileCard: View {
                 onReveal: { model.reveal(file) },
                 onCopyRelative: { model.copyPath(file, absolute: false) },
                 onCopyAbsolute: { model.copyPath(file, absolute: true) },
-                onCopyPatch: { model.copyPatch(for: file) }
+                onCopyPatch: { model.copyPatch(for: file) },
+                onAddToGitignore: { model.addToGitignore(file) }
             )
             .overlay(alignment: .bottom) {
                 Rectangle()

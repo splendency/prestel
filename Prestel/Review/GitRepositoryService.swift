@@ -457,6 +457,78 @@ actor GitRepositoryService: GitReviewServicing {
         }
     }
 
+    func localBranches(in key: RepositoryKey) async throws -> [BranchSummary] {
+        let output = try await pathOutput(
+            directory: key.worktreeRoot,
+            arguments: [
+                "-C", key.worktreeRoot, "for-each-ref", "--sort=-committerdate",
+                "--format=%(refname:short)%00%(authorname)%00%(committerdate:unix)", "refs/heads"
+            ]
+        )
+        return Self.branchSummaries(output)
+    }
+
+    static func branchSummaries(_ output: String) -> [BranchSummary] {
+        output.split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
+            guard fields.count == 3, !fields[0].isEmpty else { return nil }
+            return BranchSummary(
+                name: String(fields[0]),
+                author: String(fields[1]),
+                date: Date(timeIntervalSince1970: TimeInterval(fields[2]) ?? 0)
+            )
+        }
+    }
+
+    func switchBranch(in key: RepositoryKey, to branch: String) async throws {
+        let lock = (key.gitDirectory as NSString).appendingPathComponent("index.lock")
+        if FileManager.default.fileExists(atPath: lock) {
+            throw GitReviewServiceError.commitRejected("Wait for the Git operation to finish.")
+        }
+        _ = try await git(
+            directory: key.worktreeRoot,
+            arguments: ["-C", key.worktreeRoot, "switch", "--no-guess", branch],
+            timeout: ReviewBudgets.operationTimeout,
+            limit: 256 * 1024
+        )
+    }
+
+    func addToGitignore(in key: RepositoryKey, path: String) async throws {
+        guard let pattern = Self.gitignorePattern(for: path) else {
+            throw GitReviewServiceError.commitRejected("This file name can’t be written to .gitignore.")
+        }
+        let url = URL(fileURLWithPath: key.worktreeRoot).appendingPathComponent(".gitignore")
+        let existing = (try? Data(contentsOf: url)) ?? Data()
+        let lines = String(decoding: existing, as: UTF8.self).split(whereSeparator: \.isNewline)
+        guard !lines.contains(where: { $0 == pattern }) else { return }
+        var addition = existing.isEmpty || existing.last == UInt8(ascii: "\n") ? "" : "\n"
+        addition += pattern + "\n"
+        if existing.isEmpty, !FileManager.default.fileExists(atPath: url.path) {
+            try Data(addition.utf8).write(to: url)
+        } else {
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(addition.utf8))
+        }
+    }
+
+    /// A pattern anchored at the repository root that matches only `path`.
+    static func gitignorePattern(for path: String) -> String? {
+        guard !path.isEmpty, !path.contains(where: \.isNewline) else { return nil }
+        var escaped = ""
+        for character in path {
+            if "\\*?[".contains(character) { escaped.append("\\") }
+            escaped.append(character)
+        }
+        var trailing = ""
+        while escaped.hasSuffix(" ") {
+            escaped.removeLast()
+            trailing += "\\ "
+        }
+        return "/" + escaped + trailing
+    }
+
     func commitMaterial(for key: RepositoryKey, paths: [String], untrackedPaths: [String], stagedOnly: Bool = false) async throws -> CommitMaterial {
         let subjects = await recentSubjects(root: key.worktreeRoot)
         guard !paths.isEmpty else {
