@@ -8,3 +8,6 @@
 *.swp
 *.profraw
 build/
+DerivedData/
+Prestel.xcodeproj/-Xcc/
+pi-session-*.html
