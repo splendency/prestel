@@ -28,7 +28,7 @@ struct PrestelCommands: Commands {
         let _ = app.commandRevision
         let window = app.keyController
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { app.openSettingsTab() }.keyboardShortcut(",")
+            Button("Settings…") { SettingsWindowController.shared.show() }.keyboardShortcut(",")
         }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { app.updaterController.checkForUpdates(nil) }
@@ -136,31 +136,33 @@ enum CloseConfirmation {
 // live in the menu bar and keyboard shortcuts (see PrestelCommands).
 
 struct NavigationCapsule: View {
-    @ObservedObject var model: TerminalModel
+    let sidebarVisible: Bool
+    let canGoBack: Bool
+    let canGoForward: Bool
     var compact = false
+    let toggleSidebar: () -> Void
+    let navigate: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             ChromeButton(
                 symbol: "sidebar.leading",
-                help: model.sidebarVisible ? "Hide sidebar" : "Show sidebar"
+                help: sidebarVisible ? "Hide sidebar" : "Show sidebar"
             ) {
-                ShellPanelAnimation.run {
-                    model.sidebarVisible.toggle()
-                }
+                ShellPanelAnimation.run(toggleSidebar)
             }
 
             if !compact {
                 ChromeDivider()
 
-                ChromeButton(symbol: "chevron.left", help: "Back", isEnabled: model.canGoBack) {
-                    model.navigate(-1)
+                ChromeButton(symbol: "chevron.left", help: "Back", isEnabled: canGoBack) {
+                    navigate(-1)
                 }
 
                 ChromeDivider()
 
-                ChromeButton(symbol: "chevron.right", help: "Forward", isEnabled: model.canGoForward) {
-                    model.navigate(1)
+                ChromeButton(symbol: "chevron.right", help: "Forward", isEnabled: canGoForward) {
+                    navigate(1)
                 }
             }
         }

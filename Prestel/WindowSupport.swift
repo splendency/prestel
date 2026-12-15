@@ -142,8 +142,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         glass.contentView = hosting.view
         glass.refreshTint()
         window.setContentSize(NSSize(width: 960, height: 650))
-        window.isOpaque = false
-        window.backgroundColor = .clear
+        InterfaceMaterial.apply(to: window)
         window.titlebarAppearsTransparent = true
         window.delegate = self
         window.minSize = NSSize(width: 760, height: 540)
@@ -557,7 +556,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
 
 /// A flipped root gives the glass-hosted SwiftUI hierarchy the same top-left
 /// origin that SwiftUI uses for its layout.
-private final class WindowRootView: NSView {
+final class WindowRootView: NSView {
     override var isFlipped: Bool { true }
     /// Terminal font zoom must snap, never glide. Keep hosting hierarchy
     /// geometry instant even if another animation context is in flight.
@@ -807,7 +806,6 @@ struct TerminalToolbarHeader: View {
     }
 
     private var subtitle: String {
-        guard session.kind != .settings else { return "Preferences" }
         let shell = URL(fileURLWithPath: ShellConfiguration.loginShell).lastPathComponent
         return "\(shell) — \(ShellConfiguration.displayDirectory(session.directory))"
     }
@@ -837,7 +835,14 @@ struct TerminalToolbar: View {
     private func controls(compactNavigation: Bool, showsHeader: Bool) -> some View {
         HStack(spacing: 12) {
             if showsNavigation {
-                NavigationCapsule(model: model, compact: compactNavigation)
+                NavigationCapsule(
+                    sidebarVisible: model.sidebarVisible,
+                    canGoBack: model.canGoBack,
+                    canGoForward: model.canGoForward,
+                    compact: compactNavigation,
+                    toggleSidebar: { model.sidebarVisible.toggle() },
+                    navigate: { model.navigate($0) }
+                )
             }
             if showsHeader, let headerSession = session ?? model.selectedTab {
                 TerminalToolbarHeader(session: headerSession)

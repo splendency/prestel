@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SidebarSearchField: View {
     @Binding var text: String
+    var accessibilityLabel = "Search terminal tabs"
 
     var body: some View {
         HStack(spacing: 2) {
@@ -11,7 +12,7 @@ struct SidebarSearchField: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 16, height: 16)
 
-            SearchTextBox(text: $text)
+            SearchTextBox(text: $text, accessibilityLabel: accessibilityLabel)
                 .frame(height: 20)
         }
         .padding(.leading, 10)
@@ -29,6 +30,7 @@ struct SidebarSearchField: View {
 /// A dedicated NSTextView avoids the shared field editor and focus behavior of NSTextField.
 struct SearchTextBox: NSViewRepresentable {
     @Binding var text: String
+    var accessibilityLabel = "Search terminal tabs"
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
@@ -36,6 +38,7 @@ struct SearchTextBox: NSViewRepresentable {
         let box = SearchTextBoxView(frame: NSRect(x: 0, y: 0, width: 120, height: 20))
         box.textView.delegate = context.coordinator
         box.stringValue = text
+        box.textView.setAccessibilityLabel(accessibilityLabel)
         return box
     }
 

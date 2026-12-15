@@ -205,7 +205,6 @@ struct SidebarView: View {
 private enum SidebarFocusTarget: Hashable {
     case search
     case item(UUID)
-    case settings
 }
 
 private enum SidebarRenameTarget: Hashable {

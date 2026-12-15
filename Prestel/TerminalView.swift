@@ -637,10 +637,7 @@ struct TerminalPane: View {
 
     var body: some View {
         Group {
-            if session.kind == .settings {
-                PrestelSettingsView()
-                    .simultaneousGesture(TapGesture().onEnded { onFocus() })
-            } else if let surface = session.surface {
+            if let surface = session.surface {
                 TerminalDirectHost(surface: surface, isFocused: isFocused, onFocus: onFocus)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 12)

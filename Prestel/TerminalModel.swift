@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
+// `settings` only decodes tabs saved before Settings became a window; the descriptor decoders drop them.
 enum TabKind: String, Codable { case terminal, settings }
 
 struct TabDescriptor: Codable, Equatable, Identifiable {
@@ -37,11 +38,11 @@ struct SpaceDescriptor: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
-        tabs = try container.decode([TabDescriptor].self, forKey: .tabs)
+        tabs = try container.decode([TabDescriptor].self, forKey: .tabs).filter { $0.kind == .terminal }
         selectedID = try container.decodeIfPresent(UUID.self, forKey: .selectedID)
         splits = try container.decodeIfPresent([SplitState].self, forKey: .splits) ?? []
         folders = try container.decodeIfPresent([TabFolder].self, forKey: .folders) ?? []
-        settledTabs = try container.decodeIfPresent([TabDescriptor].self, forKey: .settledTabs) ?? []
+        settledTabs = (try container.decodeIfPresent([TabDescriptor].self, forKey: .settledTabs) ?? []).filter { $0.kind == .terminal }
     }
 }
 
@@ -110,8 +111,8 @@ struct WindowDescriptor: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
-        tabs = try container.decode([TabDescriptor].self, forKey: .tabs)
-        archivedTabs = try container.decodeIfPresent([TabDescriptor].self, forKey: .archivedTabs) ?? []
+        tabs = try container.decode([TabDescriptor].self, forKey: .tabs).filter { $0.kind == .terminal }
+        archivedTabs = (try container.decodeIfPresent([TabDescriptor].self, forKey: .archivedTabs) ?? []).filter { $0.kind == .terminal }
         selectedID = try container.decodeIfPresent(UUID.self, forKey: .selectedID)
         sidebarVisible = try container.decode(Bool.self, forKey: .sidebarVisible)
         sidebarWidth = try container.decode(Double.self, forKey: .sidebarWidth)
@@ -228,13 +229,14 @@ final class TerminalModel: ObservableObject {
         id = restoration?.id ?? UUID()
         spaces = [SpaceSummary(id: activeSpaceID, name: Self.spaceName(number: 1))]
         if restoration == nil { sidebarVisible = Self.opensSidebarInNewWindows }
-        if let restoration, !restoration.tabs.isEmpty {
+        if let restoration, !(restoration.tabs.isEmpty && restoration.archivedTabs.isEmpty && restoration.otherSpaces.isEmpty) {
             sidebarVisible = restoration.sidebarVisible
             sidebarWidth = min(300, max(150, restoration.sidebarWidth))
             reviewVisible = restoration.reviewVisible
             reviewWidth = WindowDescriptor.clampedReviewWidth(restoration.reviewWidth)
             var seen = Set<UUID>()
             for descriptor in restoration.tabs where seen.insert(descriptor.id).inserted { append(descriptor) }
+            if tabs.isEmpty { append(TabDescriptor(directory: directory)) }
             for descriptor in restoration.archivedTabs where seen.insert(descriptor.id).inserted {
                 let tab = TerminalSession(descriptor: descriptor)
                 settled.append(tab)
@@ -361,12 +363,6 @@ final class TerminalModel: ObservableObject {
         searchText = ""
         select(tab.id)
         return tab
-    }
-
-    func showSettings() {
-        if let existing = tabs.first(where: { $0.kind == .settings }) { select(existing.id) }
-        else { select(append(TabDescriptor(kind: .settings, title: "Settings")).id) }
-        searchText = ""
     }
 
     @discardableResult
@@ -1372,10 +1368,11 @@ final class TerminalModel: ObservableObject {
         var order: [SpaceSummary] = []
         var knownSpaces = Set([activeSpaceID])
         for space in restoration.otherSpaces where knownSpaces.insert(space.id).inserted {
-            let sessions = space.tabs.filter { seen.insert($0.id).inserted }.map(TerminalSession.init(descriptor:))
-            guard !sessions.isEmpty else { continue }
-            sessions.forEach(observe)
+            var sessions = space.tabs.filter { seen.insert($0.id).inserted }.map(TerminalSession.init(descriptor:))
             let settledSessions = space.settledTabs.filter { seen.insert($0.id).inserted }.map(TerminalSession.init(descriptor:))
+            guard !sessions.isEmpty || !settledSessions.isEmpty else { continue }
+            if sessions.isEmpty { sessions = [TerminalSession(descriptor: TabDescriptor())] }
+            sessions.forEach(observe)
             settledSessions.forEach(observe)
             let openIDs = Set(sessions.map(\.id))
             let allIDs = openIDs.union(settledSessions.map(\.id))

@@ -9,7 +9,6 @@ extension TerminalProgramIcon: ExpressibleByStringLiteral {
 
 extension TerminalSession {
     var sidebarIcon: TerminalProgramIcon {
-        if kind == .settings { return .sfSymbol("gearshape.fill") }
         return activeProgram?.icon ?? .terminal
     }
 }

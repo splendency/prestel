@@ -11,6 +11,7 @@
 		A10000000000000000000002 /* TerminalModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* TerminalModel.swift */; };
 		A10000000000000000000003 /* WindowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* WindowSupport.swift */; };
 		A10000000000000000000004 /* SearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SearchField.swift */; };
+		A100000000000000000000F1 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F1 /* SettingsWindow.swift */; };
 		A1000000000000000000F001 /* TerminalFind.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F001 /* TerminalFind.swift */; };
 		A10000000000000000000005 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* SidebarView.swift */; };
 		A1000000000000000000F300 /* SoftScrollEdgeEffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F300 /* SoftScrollEdgeEffectView.swift */; };
@@ -79,6 +80,7 @@
 		A20000000000000000000002 /* TerminalModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalModel.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* WindowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSupport.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* SearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchField.swift; sourceTree = "<group>"; };
+		A200000000000000000000F1 /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
 		A2000000000000000000F001 /* TerminalFind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalFind.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
 		A2000000000000000000F300 /* SoftScrollEdgeEffectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftScrollEdgeEffectView.swift; sourceTree = "<group>"; };
@@ -174,6 +176,7 @@
 				A20000000000000000000002 /* TerminalModel.swift */,
 				A20000000000000000000003 /* WindowSupport.swift */,
 				A20000000000000000000004 /* SearchField.swift */,
+				A200000000000000000000F1 /* SettingsWindow.swift */,
 				A2000000000000000000F001 /* TerminalFind.swift */,
 				A20000000000000000000005 /* SidebarView.swift */,
 				A2000000000000000000F300 /* SoftScrollEdgeEffectView.swift */,
@@ -359,6 +362,7 @@
 				A10000000000000000000002 /* TerminalModel.swift in Sources */,
 				A10000000000000000000003 /* WindowSupport.swift in Sources */,
 				A10000000000000000000004 /* SearchField.swift in Sources */,
+				A100000000000000000000F1 /* SettingsWindow.swift in Sources */,
 				A1000000000000000000F001 /* TerminalFind.swift in Sources */,
 				A10000000000000000000005 /* SidebarView.swift in Sources */,
 				A1000000000000000000F300 /* SoftScrollEdgeEffectView.swift in Sources */,

@@ -29,14 +29,7 @@ struct ShellView: View {
             let animation = reduceMotion ? nil : Animation.smooth(duration: ShellMetrics.sidebarAnimationDuration)
 
             ZStack(alignment: .topLeading) {
-                Rectangle()
-                    .fill(
-                        colorScheme == .dark
-                            ? Color.black.opacity(0.20)
-                            : Color.white.opacity(0.08)
-                    )
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+                WindowBackdrop()
 
                 TerminalDetailSurface(model: model)
                     .frame(
@@ -72,22 +65,12 @@ struct ShellView: View {
                     CodeReviewPanel(model: review, visible: layout.showsReview)
                 }
 
-                FilmGrain()
-                    .mask {
-                        Rectangle()
-                            .overlay(alignment: .topLeading) {
-                                RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous)
-                                    .frame(
-                                        width: max(0, layout.detailWidth),
-                                        height: max(0, size.height - ShellMetrics.detailInset * 2)
-                                    )
-                                    .offset(x: layout.detailOriginX, y: ShellMetrics.detailInset)
-                                    .blendMode(.destinationOut)
-                            }
-                            .compositingGroup()
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                WindowGrain(card: CGRect(
+                    x: layout.detailOriginX,
+                    y: ShellMetrics.detailInset,
+                    width: max(0, layout.detailWidth),
+                    height: max(0, size.height - ShellMetrics.detailInset * 2)
+                ))
 
                 if layout.showsSidebar {
                     SidebarResizeHandle(
@@ -167,6 +150,42 @@ struct ShellView: View {
     }
 }
 
+struct WindowBackdrop: View {
+    @AppStorage(InterfaceMaterial.defaultsKey) private var material = InterfaceMaterial.clear.rawValue
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Rectangle()
+            .fill(
+                material == InterfaceMaterial.solid.rawValue
+                    ? Color(nsColor: .windowBackgroundColor)
+                    : colorScheme == .dark ? Color.black.opacity(0.20) : Color.white.opacity(0.08)
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+    }
+}
+
+struct WindowGrain: View {
+    let card: CGRect
+
+    var body: some View {
+        FilmGrain()
+            .mask {
+                Rectangle()
+                    .overlay(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous)
+                            .frame(width: card.width, height: card.height)
+                            .offset(x: card.minX, y: card.minY)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 private struct ReviewSessionBindIdentity: Hashable {
     var windowID: UUID
     var sessionID: UUID?
@@ -214,7 +233,7 @@ private struct SlidingSidePanel<Content: View>: View {
 }
 
 /// Prestel's original traffic lights and their original sidebar transition.
-private struct ManualTrafficLights: View {
+struct ManualTrafficLights: View {
     let sidebarVisible: Bool
     @State private var isHoveringGroup = false
 
@@ -304,7 +323,7 @@ private struct TrafficLightButton: View {
     }
 }
 
-private struct SidebarResizeHandle: NSViewRepresentable {
+struct SidebarResizeHandle: NSViewRepresentable {
     let height: CGFloat
     let onChanged: (CGFloat) -> Void
     let onEnded: () -> Void
@@ -327,7 +346,7 @@ private struct SidebarResizeHandle: NSViewRepresentable {
     }
 }
 
-private final class SidebarResizeNSView: NSView {
+final class SidebarResizeNSView: NSView {
     var onChanged: ((CGFloat) -> Void)?
     var onEnded: (() -> Void)?
     private var dragStartX: CGFloat?
@@ -370,16 +389,11 @@ private struct TerminalDetailSurface: View {
                 splitCards(split: split, leading: leading, trailing: trailing)
             } else {
                 DetailCard {
-                    if model.selectedTab?.kind == .settings {
-                        PrestelSettingsView(toolbarModel: model)
-                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        VStack(spacing: 0) {
-                            TerminalToolbar(model: model)
-                            TerminalSurface(model: model)
-                        }
-                        .overlay(alignment: .topTrailing) { findBar }
+                    VStack(spacing: 0) {
+                        TerminalToolbar(model: model)
+                        TerminalSurface(model: model)
                     }
+                    .overlay(alignment: .topTrailing) { findBar }
                 }
             }
         }
@@ -497,29 +511,34 @@ private struct TerminalDetailSurface: View {
     }
 }
 
-private struct DetailCard<Content: View>: View {
+struct DetailCard<Content: View>: View {
     var isFocused = true
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(InterfaceMaterial.defaultsKey) private var material = InterfaceMaterial.clear.rawValue
     @ViewBuilder var content: Content
+
+    private var isSolid: Bool { material == InterfaceMaterial.solid.rawValue }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous)
                 .fill(
-                    colorScheme == .dark
-                        ? Color.black.opacity(0.38)
-                        : Color.white.opacity(0.16)
+                    isSolid
+                        ? Color(nsColor: .textBackgroundColor)
+                        : colorScheme == .dark ? Color.black.opacity(0.38) : Color.white.opacity(0.16)
                 )
 
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(colorScheme == .dark ? 0.025 : 0.06),
-                    Color.white.opacity(colorScheme == .dark ? 0.008 : 0.022)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .clipShape(RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous))
+            if !isSolid {
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(colorScheme == .dark ? 0.025 : 0.06),
+                        Color.white.opacity(colorScheme == .dark ? 0.008 : 0.022)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .clipShape(RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous))
+            }
 
             FilmGrain(strength: WindowGrainView.opacity * 0.7)
                 .clipShape(RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous))

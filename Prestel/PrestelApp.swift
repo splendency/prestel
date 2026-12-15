@@ -84,10 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return controller
     }
 
-    func openSettingsTab() {
-        if let controller = keyController { controller.model.showSettings() }
-        else { createWindow().model.showSettings() }
-    }
     @objc func newWindow(_ sender: Any?) {
         createWindow(directory: (NSApp.keyWindow?.windowController as? TerminalWindowController)?.model.selectedTab?.currentDirectory ?? ShellConfiguration.defaultDirectory)
     }
@@ -239,8 +235,42 @@ enum PrestelAppearance {
     }
 }
 
+enum InterfaceMaterial: String, CaseIterable, Identifiable {
+    case clear
+    case solid
+
+    static let defaultsKey = "interfaceMaterial"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .clear: "Clear"
+        case .solid: "Solid"
+        }
+    }
+
+    static var current: InterfaceMaterial {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(InterfaceMaterial.init) ?? .clear
+    }
+
+    @MainActor
+    static func apply(to window: NSWindow?) {
+        guard let window else { return }
+        let isSolid = current == .solid
+        window.isOpaque = isSolid
+        window.backgroundColor = isSolid ? .windowBackgroundColor : .clear
+    }
+
+    @MainActor
+    static func applyToAllWindows() {
+        AppDelegate.current?.controllers.values.forEach { apply(to: $0.window) }
+        apply(to: SettingsWindowController.shared.window)
+    }
+}
+
 struct PrestelSettingsView: View {
-    var toolbarModel: TerminalModel? = nil
+    let navigation: SettingsNavigation
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("terminalFontSize") private var fontSize = 13.0
     @AppStorage("optionAsMeta") private var optionAsMeta = false
@@ -249,139 +279,19 @@ struct PrestelSettingsView: View {
     @AppStorage("reviewExpandFilesByDefault") private var expandReviewFiles = false
     @AppStorage(CommandNotifier.defaultsKey) private var notifyLongCommands = true
     @AppStorage(SidebarDefaults.tabIconStyle) private var tabIconStyle = SidebarDefaults.defaultTabIconStyle.rawValue
+    @AppStorage(InterfaceMaterial.defaultsKey) private var interfaceMaterial = InterfaceMaterial.clear.rawValue
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { proxy in
-            let compactAppearancePicker = proxy.size.width < 620
+            let compactPickers = proxy.size.width < 620
             let stacksControls = proxy.size.width < 440
-            let horizontalInset: CGFloat = compactAppearancePicker ? 20 : 28
+            let horizontalInset: CGFloat = compactPickers ? 20 : 28
             let contentWidth = min(720, max(0, proxy.size.width - horizontalInset * 2))
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    SettingsContentSection(title: "Appearance") {
-                        SettingsContentCard {
-                            if compactAppearancePicker {
-                                VStack(alignment: .leading, spacing: 14) {
-                                    SettingsContentLabel(
-                                        title: "Interface appearance",
-                                        detail: "Choose a fixed light or dark appearance, or follow your Mac."
-                                    )
-                                    SettingsAppearancePicker(selection: $appearanceMode, isCompact: true)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                            } else {
-                                HStack(alignment: .top, spacing: 16) {
-                                    SettingsContentLabel(
-                                        title: "Interface appearance",
-                                        detail: "Choose a fixed light or dark appearance, or follow your Mac."
-                                    )
-                                    Spacer(minLength: 12)
-                                    SettingsAppearancePicker(selection: $appearanceMode, isCompact: false)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                            }
-                            SettingsContentDivider()
-                            if compactAppearancePicker {
-                                VStack(alignment: .leading, spacing: 14) {
-                                    SettingsContentLabel(
-                                        title: "Tab icons style",
-                                        detail: "Choose how icons appear next to tabs in the sidebar."
-                                    )
-                                    SettingsTabIconStylePicker(selection: $tabIconStyle, isCompact: true)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                            } else {
-                                HStack(alignment: .top, spacing: 16) {
-                                    SettingsContentLabel(
-                                        title: "Tab icons style",
-                                        detail: "Choose how icons appear next to tabs in the sidebar."
-                                    )
-                                    Spacer(minLength: 12)
-                                    SettingsTabIconStylePicker(selection: $tabIconStyle, isCompact: false)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                            }
-                        }
-                    }
-
-                    SettingsContentSection(title: "Terminal") {
-                        SettingsContentCard {
-                            SettingsContentRow(title: "Text size", detail: "Changes open terminals without changing the rest of the window.", stacksControl: stacksControls) {
-                                Stepper("\(Int(fontSize)) pt", value: $fontSize,
-                                        in: Double(TerminalFontSize.minimum)...Double(TerminalFontSize.maximum))
-                                    .controlSize(.small)
-                                    .fixedSize()
-                            }
-                            SettingsContentDivider()
-                            SettingsContentRow(title: "Use Option as Meta", detail: "Send Option as a terminal key instead of typing alternate characters.", stacksControl: stacksControls) {
-                                Toggle("Use Option as Meta", isOn: $optionAsMeta)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                                    .controlSize(.small)
-                            }
-                        }
-                    }
-
-                    SettingsContentSection(title: "Notifications") {
-                        SettingsContentCard {
-                            SettingsContentRow(title: "Notify when long commands finish", detail: "Post a notification when a command that ran over 10 seconds ends while you are in another tab or app.", stacksControl: stacksControls) {
-                                Toggle("Notify when long commands finish", isOn: $notifyLongCommands)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                                    .controlSize(.small)
-                            }
-                        }
-                    }
-
-                    SettingsContentSection(title: "New sessions") {
-                        SettingsContentCard {
-                            SettingsContentRow(
-                                title: "Starting folder",
-                                detail: "Used when a new window has no folder to inherit from the current terminal.",
-                                stacksControl: stacksControls
-                            ) {
-                                VStack(alignment: .trailing, spacing: 4) {
-                                    Button("Choose Folder…", action: chooseDirectory)
-                                        .controlSize(.small)
-                                    Text(selectedDirectoryPath)
-                                        .font(.system(.subheadline))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                        .textSelection(.enabled)
-                                        .help(selectedDirectoryPath)
-                                        .frame(maxWidth: 180, alignment: .trailing)
-                                }
-                            }
-                        }
-                    }
-
-                    SettingsContentSection(title: "Windows") {
-                        SettingsContentCard {
-                            SettingsContentRow(title: "Open sidebar in new windows", detail: "Restored windows keep their own sidebar state.", stacksControl: stacksControls) {
-                                Toggle("Open sidebar in new windows", isOn: $openSidebarInNewWindows)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                                    .controlSize(.small)
-                            }
-                        }
-                    }
-
-                    SettingsContentSection(title: "Code review") {
-                        SettingsContentCard {
-                            SettingsContentRow(title: "Expand files by default", detail: "Show each changed file’s details when opening a review.", stacksControl: stacksControls) {
-                                Toggle("Expand files by default", isOn: $expandReviewFiles)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                                    .controlSize(.small)
-                            }
-                        }
-                    }
+                    page(compactPickers: compactPickers, stacksControls: stacksControls)
                 }
                 .frame(maxWidth: contentWidth, alignment: .leading)
                 .padding(.horizontal, horizontalInset)
@@ -390,18 +300,136 @@ struct PrestelSettingsView: View {
                 .frame(maxWidth: .infinity)
                 .progressiveScrollContent()
             }
+            .id(navigation.current)
             .scrollIndicators(.hidden)
-            .softScrollBar(.top) {
-                if let toolbarModel { TerminalToolbar(model: toolbarModel) }
-            }
+            .softScrollBar(.top) { SettingsToolbar(navigation: navigation) }
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
         .onChange(of: appearanceMode) { _, mode in PrestelAppearance.apply(mode) }
+        .onChange(of: interfaceMaterial) { _, _ in InterfaceMaterial.applyToAllWindows() }
         .onChange(of: fontSize) { _, _ in TerminalFontSize.applyToOpenTerminals() }
         .onChange(of: optionAsMeta) { _, _ in TerminalFontSize.applyToOpenTerminals() }
         .onChange(of: expandReviewFiles) { _, expanded in
             AppDelegate.current?.controllers.values.forEach { $0.review.expandFilesByDefault = expanded }
         }
+    }
+
+    @ViewBuilder
+    private func page(compactPickers: Bool, stacksControls: Bool) -> some View {
+        switch navigation.current {
+        case .general:
+            SettingsContentSection(title: "New sessions") {
+                SettingsContentCard {
+                    SettingsContentRow(
+                        title: "Starting folder",
+                        detail: "Used when a new window has no folder to inherit from the current terminal.",
+                        stacksControl: stacksControls
+                    ) {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Button("Choose Folder…", action: chooseDirectory)
+                                .controlSize(.small)
+                            Text(selectedDirectoryPath)
+                                .font(.system(.subheadline))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                                .help(selectedDirectoryPath)
+                                .frame(maxWidth: 180, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+
+            SettingsContentSection(title: "Windows") {
+                SettingsContentCard {
+                    SettingsContentRow(title: "Open sidebar in new windows", detail: "Restored windows keep their own sidebar state.", stacksControl: stacksControls) {
+                        settingsSwitch("Open sidebar in new windows", isOn: $openSidebarInNewWindows)
+                    }
+                }
+            }
+
+            SettingsContentSection(title: "Notifications") {
+                SettingsContentCard {
+                    SettingsContentRow(title: "Notify when long commands finish", detail: "Post a notification when a command that ran over 10 seconds ends while you are in another tab or app.", stacksControl: stacksControls) {
+                        settingsSwitch("Notify when long commands finish", isOn: $notifyLongCommands)
+                    }
+                }
+            }
+
+        case .appearance:
+            SettingsContentSection(title: "Interface") {
+                SettingsContentCard {
+                    SettingsPickerRow(
+                        title: "Interface appearance",
+                        detail: "Choose a fixed light or dark appearance, or follow your Mac.",
+                        isCompact: compactPickers
+                    ) {
+                        SettingsImagePicker(selection: $appearanceMode, choices: SettingsImageChoice.appearances, isCompact: compactPickers)
+                    }
+                    SettingsContentDivider()
+                    SettingsPickerRow(
+                        title: "Tab icons style",
+                        detail: "Choose how icons appear next to tabs in the sidebar.",
+                        isCompact: compactPickers
+                    ) {
+                        SettingsTabIconStylePicker(selection: $tabIconStyle, isCompact: compactPickers)
+                    }
+                }
+            }
+
+            SettingsContentSection(title: "Performance") {
+                SettingsContentCard {
+                    SettingsPickerRow(
+                        title: "Interface material",
+                        detail: "Translucent materials may affect performance.",
+                        isCompact: compactPickers
+                    ) {
+                        SettingsImagePicker(
+                            selection: $interfaceMaterial,
+                            choices: SettingsImageChoice.materials(isDark: colorScheme == .dark),
+                            isCompact: compactPickers
+                        )
+                    }
+                }
+            }
+
+        case .terminal:
+            SettingsContentSection(title: "Text") {
+                SettingsContentCard {
+                    SettingsContentRow(title: "Text size", detail: "Changes open terminals without changing the rest of the window.", stacksControl: stacksControls) {
+                        Stepper("\(Int(fontSize)) pt", value: $fontSize,
+                                in: Double(TerminalFontSize.minimum)...Double(TerminalFontSize.maximum))
+                            .controlSize(.small)
+                            .fixedSize()
+                    }
+                }
+            }
+
+            SettingsContentSection(title: "Keyboard") {
+                SettingsContentCard {
+                    SettingsContentRow(title: "Use Option as Meta", detail: "Send Option as a terminal key instead of typing alternate characters.", stacksControl: stacksControls) {
+                        settingsSwitch("Use Option as Meta", isOn: $optionAsMeta)
+                    }
+                }
+            }
+
+        case .codeReview:
+            SettingsContentSection(title: "Files") {
+                SettingsContentCard {
+                    SettingsContentRow(title: "Expand files by default", detail: "Show each changed file’s details when opening a review.", stacksControl: stacksControls) {
+                        settingsSwitch("Expand files by default", isOn: $expandReviewFiles)
+                    }
+                }
+            }
+        }
+    }
+
+    private func settingsSwitch(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
     }
 
     private var selectedDirectoryPath: String {
@@ -489,12 +517,62 @@ private struct SettingsContentRow<Control: View>: View {
     }
 }
 
+private struct SettingsPickerRow<Picker: View>: View {
+    let title: String
+    let detail: String
+    let isCompact: Bool
+    @ViewBuilder let picker: Picker
+
+    var body: some View {
+        Group {
+            if isCompact {
+                VStack(alignment: .leading, spacing: 14) {
+                    SettingsContentLabel(title: title, detail: detail)
+                    picker
+                }
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    SettingsContentLabel(title: title, detail: detail)
+                    Spacer(minLength: 12)
+                    picker
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
 private struct SettingsContentDivider: View {
     var body: some View { Divider().padding(.leading, 16) }
 }
 
-private struct SettingsAppearancePicker: View {
+private struct SettingsImageChoice: Identifiable {
+    let value: String
+    let title: String
+    let help: String
+    let image: String
+
+    var id: String { value }
+
+    static let appearances = [
+        SettingsImageChoice(value: "system", title: "System", help: "Follow your Mac’s appearance", image: "Auto"),
+        SettingsImageChoice(value: "light", title: "Light", help: "Always use the light appearance", image: "Light"),
+        SettingsImageChoice(value: "dark", title: "Dark", help: "Always use the dark appearance", image: "Dark")
+    ]
+
+    static func materials(isDark: Bool) -> [SettingsImageChoice] {
+        let shade = isDark ? "Dark" : "Light"
+        return [
+            SettingsImageChoice(value: InterfaceMaterial.clear.rawValue, title: InterfaceMaterial.clear.title, help: "Translucent glass windows", image: "PanelClear\(shade)"),
+            SettingsImageChoice(value: InterfaceMaterial.solid.rawValue, title: InterfaceMaterial.solid.title, help: "Opaque windows", image: "PanelSolid\(shade)")
+        ]
+    }
+}
+
+private struct SettingsImagePicker: View {
     @Binding var selection: String
+    let choices: [SettingsImageChoice]
     let isCompact: Bool
 
     var body: some View {
@@ -505,14 +583,14 @@ private struct SettingsAppearancePicker: View {
                     alignment: .leading,
                     spacing: 12
                 ) {
-                    ForEach(SettingsAppearanceChoice.allCases) { choice in
+                    ForEach(choices) { choice in
                         optionCard(choice)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack(alignment: .top, spacing: 16) {
-                    ForEach(SettingsAppearanceChoice.allCases) { choice in
+                    ForEach(choices) { choice in
                         optionCard(choice)
                     }
                 }
@@ -521,14 +599,17 @@ private struct SettingsAppearancePicker: View {
         }
     }
 
-    private func optionCard(_ choice: SettingsAppearanceChoice) -> some View {
-        let isSelected = choice.rawValue == selection
+    private func optionCard(_ choice: SettingsImageChoice) -> some View {
+        let isSelected = choice.value == selection
 
         return Button {
-            selection = choice.rawValue
+            selection = choice.value
         } label: {
             VStack(spacing: 7) {
-                SettingsAppearancePreview(choice: choice)
+                Image(choice.image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
                     .frame(width: 75, height: 50)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .overlay {
@@ -553,49 +634,6 @@ private struct SettingsAppearancePicker: View {
         .help(choice.help)
         .accessibilityLabel(choice.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-private enum SettingsAppearanceChoice: String, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .system: "System"
-        case .light: "Light"
-        case .dark: "Dark"
-        }
-    }
-
-    var help: String {
-        switch self {
-        case .system: "Follow your Mac’s appearance"
-        case .light: "Always use the light appearance"
-        case .dark: "Always use the dark appearance"
-        }
-    }
-
-    var imageName: String {
-        switch self {
-        case .system: "Auto"
-        case .light: "Light"
-        case .dark: "Dark"
-        }
-    }
-}
-
-private struct SettingsAppearancePreview: View {
-    let choice: SettingsAppearanceChoice
-
-    var body: some View {
-        Image(choice.imageName)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFill()
     }
 }
 

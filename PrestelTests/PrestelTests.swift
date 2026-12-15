@@ -87,13 +87,6 @@ struct PrestelTests {
         }
         model.selectTab(number: 9)
         #expect(model.selectedID == first)
-        model.showSettings()
-        let settings = model.selectedID
-        model.selectTab(number: 1)
-        #expect(model.selectedID == first)
-        model.selectTab(number: 9)
-        #expect(model.selectedID == settings)
-        #expect(model.selectedTab?.kind == .settings)
     }
 
     @Test func tabShortcutNumbersMatchTheShortcutsTheyAdvertise() {
@@ -228,6 +221,32 @@ struct PrestelTests {
         )
         #expect(legacy.archivedTabs.isEmpty)
         #expect(legacy.folders.isEmpty)
+    }
+
+    @Test func savedSettingsTabsAreDroppedOnRestore() throws {
+        let onlySettings = try JSONDecoder().decode(
+            WindowDescriptor.self,
+            from: Data(#"{"id":"00000000-0000-0000-0000-000000000001","tabs":[{"id":"00000000-0000-0000-0000-000000000002","kind":"settings","title":"Settings","directory":"/tmp"}],"archivedTabs":[{"id":"00000000-0000-0000-0000-000000000003","kind":"settings","title":"Settings","directory":"/tmp"}],"selectedID":"00000000-0000-0000-0000-000000000002","sidebarVisible":true,"sidebarWidth":172}"#.utf8)
+        )
+        #expect(onlySettings.tabs.isEmpty)
+        #expect(onlySettings.archivedTabs.isEmpty)
+        let restored = TerminalModel(restoration: onlySettings)
+        #expect(restored.tabs.count == 1)
+        #expect(restored.tabs[0].kind == .terminal)
+
+        let mixed = try JSONDecoder().decode(
+            WindowDescriptor.self,
+            from: Data(#"{"id":"00000000-0000-0000-0000-000000000001","tabs":[{"id":"00000000-0000-0000-0000-000000000002","kind":"settings","title":"Settings","directory":"/tmp"},{"id":"00000000-0000-0000-0000-000000000004","kind":"terminal","title":"Local","directory":"/tmp"}],"selectedID":"00000000-0000-0000-0000-000000000002","sidebarVisible":true,"sidebarWidth":172}"#.utf8)
+        )
+        #expect(mixed.tabs.map(\.id.uuidString) == ["00000000-0000-0000-0000-000000000004"])
+        #expect(TerminalModel(restoration: mixed).selectedTab?.kind == .terminal)
+
+        let parked = try JSONDecoder().decode(
+            WindowDescriptor.self,
+            from: Data(#"{"id":"00000000-0000-0000-0000-000000000001","tabs":[{"id":"00000000-0000-0000-0000-000000000004","kind":"terminal","title":"Local","directory":"/tmp"}],"selectedID":"00000000-0000-0000-0000-000000000004","sidebarVisible":true,"sidebarWidth":172,"activeSpaceIndex":0,"otherSpaces":[{"id":"00000000-0000-0000-0000-000000000010","name":"Space 2","tabs":[{"id":"00000000-0000-0000-0000-000000000011","kind":"settings","title":"Settings","directory":"/tmp"}],"settledTabs":[{"id":"00000000-0000-0000-0000-000000000012","kind":"terminal","title":"Local","directory":"/tmp"}]}]}"#.utf8)
+        )
+        #expect(parked.otherSpaces[0].tabs.isEmpty)
+        #expect(TerminalModel(restoration: parked).spaces.count == 2)
     }
 
     @Test func closeArchivedTabRecordsRecentlyClosed() {
