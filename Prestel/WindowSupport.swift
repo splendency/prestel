@@ -611,6 +611,119 @@ final class ThemedGlassView: NSGlassEffectView {
     }
 }
 
+/// Static film grain over the window glass: one 256×256 noise tile, repeated
+/// on the GPU by two replicator layers. White specks in dark mode, black in light.
+final class WindowGrainView: NSView {
+    static let opacity: Float = 0.045
+    private static let pixelSide = 256
+    private static let tileSide = CGFloat(pixelSide) / 2
+    private static let whiteTile = makeTile(white: true)
+    private static let blackTile = makeTile(white: false)
+    private static let noActions: [String: CAAction] = [
+        "bounds": NSNull(), "position": NSNull(), "frame": NSNull(), "contents": NSNull(),
+        "instanceCount": NSNull(), "instanceTransform": NSNull(), "opacity": NSNull()
+    ]
+
+    private let rows = CAReplicatorLayer()
+    private let cols = CAReplicatorLayer()
+    private let tile = CALayer()
+
+    var strength: Float = WindowGrainView.opacity {
+        didSet { tile.opacity = strength }
+    }
+
+    override var isOpaque: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        layer?.masksToBounds = true
+        tile.frame = CGRect(x: 0, y: 0, width: Self.tileSide, height: Self.tileSide)
+        tile.contentsScale = 2
+        tile.opacity = Self.opacity
+        tile.magnificationFilter = .nearest
+        tile.minificationFilter = .nearest
+        tile.actions = Self.noActions
+        cols.instanceTransform = CATransform3DMakeTranslation(Self.tileSide, 0, 0)
+        cols.actions = Self.noActions
+        cols.addSublayer(tile)
+        rows.instanceTransform = CATransform3DMakeTranslation(0, Self.tileSide, 0)
+        rows.actions = Self.noActions
+        rows.addSublayer(cols)
+        layer?.addSublayer(rows)
+        refreshAppearance()
+        updateTiles()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func layout() {
+        super.layout()
+        updateTiles()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshAppearance()
+    }
+
+    private func refreshAppearance() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tile.contents = isDark ? Self.whiteTile : Self.blackTile
+        CATransaction.commit()
+    }
+
+    private func updateTiles() {
+        let side = Self.tileSide
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rows.frame = bounds
+        cols.frame = CGRect(x: 0, y: 0, width: bounds.width, height: side)
+        cols.instanceCount = max(1, Int(ceil(bounds.width / side)))
+        rows.instanceCount = max(1, Int(ceil(bounds.height / side)))
+        CATransaction.commit()
+    }
+
+    private static func makeTile(white: Bool) -> CGImage? {
+        let side = pixelSide
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        // Fixed xorshift32 seed so both tiles put a speck in the same place.
+        var seed: UInt32 = 0x9E37_79B9
+        for index in 0..<(side * side) {
+            seed ^= seed << 13
+            seed ^= seed >> 17
+            seed ^= seed << 5
+            let unit = Double(seed & 0xFFFF) / 65_535.0
+            let alpha = UInt8(min(255, unit * unit * 255))
+            let color = white ? alpha : 0
+            pixels[index * 4] = color
+            pixels[index * 4 + 1] = color
+            pixels[index * 4 + 2] = color
+            pixels[index * 4 + 3] = alpha
+        }
+        return pixels.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                      bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+    }
+}
+
+/// Sits above anything that blurs its backdrop, or the blur smears the specks.
+struct FilmGrain: NSViewRepresentable {
+    var strength: Float = WindowGrainView.opacity
+
+    func makeNSView(context: Context) -> WindowGrainView { WindowGrainView(frame: .zero) }
+
+    func updateNSView(_ view: WindowGrainView, context: Context) {
+        view.strength = strength
+    }
+}
+
 // MARK: - Shell metrics
 //
 // Prestel chrome: glass backdrop, search capsule, sidebar rows, native window

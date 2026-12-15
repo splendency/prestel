@@ -72,6 +72,23 @@ struct ShellView: View {
                     CodeReviewPanel(model: review, visible: layout.showsReview)
                 }
 
+                FilmGrain()
+                    .mask {
+                        Rectangle()
+                            .overlay(alignment: .topLeading) {
+                                RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous)
+                                    .frame(
+                                        width: max(0, layout.detailWidth),
+                                        height: max(0, size.height - ShellMetrics.detailInset * 2)
+                                    )
+                                    .offset(x: layout.detailOriginX, y: ShellMetrics.detailInset)
+                                    .blendMode(.destinationOut)
+                            }
+                            .compositingGroup()
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
                 if layout.showsSidebar {
                     SidebarResizeHandle(
                         height: size.height
@@ -503,6 +520,10 @@ private struct DetailCard<Content: View>: View {
                 endPoint: .bottom
             )
             .clipShape(RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous))
+
+            FilmGrain(strength: WindowGrainView.opacity * 0.7)
+                .clipShape(RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous))
+                .allowsHitTesting(false)
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
