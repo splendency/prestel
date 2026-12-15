@@ -498,19 +498,24 @@ actor GitRepositoryService: GitReviewServicing {
             throw GitReviewServiceError.commitRejected("This file name can’t be written to .gitignore.")
         }
         let url = URL(fileURLWithPath: key.worktreeRoot).appendingPathComponent(".gitignore")
-        let existing = (try? Data(contentsOf: url)) ?? Data()
+        // A repository can ship .gitignore as a symlink; writing through it would append to any file.
+        var info = stat()
+        let exists = lstat(url.path, &info) == 0
+        if exists, info.st_mode & S_IFMT != S_IFREG {
+            throw GitReviewServiceError.commitRejected(".gitignore is not a regular file, so it was left unchanged.")
+        }
+        let existing = exists ? try Data(contentsOf: url) : Data()
         let lines = String(decoding: existing, as: UTF8.self).split(whereSeparator: \.isNewline)
         guard !lines.contains(where: { $0 == pattern }) else { return }
         var addition = existing.isEmpty || existing.last == UInt8(ascii: "\n") ? "" : "\n"
         addition += pattern + "\n"
-        if existing.isEmpty, !FileManager.default.fileExists(atPath: url.path) {
-            try Data(addition.utf8).write(to: url)
-        } else {
-            let handle = try FileHandle(forWritingTo: url)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: Data(addition.utf8))
+        let flags = O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | (exists ? 0 : O_CREAT | O_EXCL)
+        let descriptor = open(url.path, flags, 0o644)
+        guard descriptor >= 0 else {
+            throw GitReviewServiceError.commitRejected(".gitignore could not be opened, so it was left unchanged.")
         }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try handle.write(contentsOf: Data(addition.utf8))
     }
 
     /// A pattern anchored at the repository root that matches only `path`.
