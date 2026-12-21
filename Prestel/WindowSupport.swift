@@ -135,13 +135,23 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         root.autoresizingMask = [.width, .height]
         window.contentView = root
 
-        let glass = ThemedGlassView(frame: root.bounds)
-        glass.autoresizingMask = [.width, .height]
-        root.addSubview(glass)
-        hosting.view.frame = glass.bounds
+        hosting.view.frame = root.bounds
         hosting.view.autoresizingMask = [.width, .height]
-        glass.contentView = hosting.view
-        glass.refreshTint()
+        let backdrop: NSView
+        if #available(macOS 26.0, *) {
+            let glass = ThemedGlassView(frame: root.bounds)
+            glass.contentView = hosting.view
+            glass.refreshTint()
+            backdrop = glass
+        } else {
+            let material = NSVisualEffectView(frame: root.bounds)
+            material.material = .underWindowBackground
+            material.blendingMode = .behindWindow
+            material.addSubview(hosting.view)
+            backdrop = material
+        }
+        backdrop.autoresizingMask = [.width, .height]
+        root.addSubview(backdrop)
         window.setContentSize(NSSize(width: 960, height: 650))
         InterfaceMaterial.apply(to: window)
         window.titlebarAppearsTransparent = true
@@ -410,22 +420,29 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
             model.closeFolder(id, closingTabs: false)
             return
         }
+        let running = members.filter(\.hasActiveJobs)
         let alert = NSAlert()
-        alert.messageText = "Close “\(folder.name)”"
-        alert.informativeText = members.count == 1
-            ? "This folder still holds a tab. Close it too, or keep it and remove only the folder?"
-            : "This folder still holds \(members.count) tabs. Close them too, or keep the tabs and remove only the folder?"
-        alert.addButton(withTitle: "Close Folder and Tabs")
+        alert.messageText = "Remove “\(folder.name)”?"
+        var info = members.count == 1
+            ? "This folder still holds a tab. Keep it and remove only the folder, or close it too?"
+            : "This folder still holds \(members.count) tabs. Keep them and remove only the folder, or close them too?"
+        if !running.isEmpty {
+            alert.alertStyle = .warning
+            let names = running.prefix(4).map(\.displayTitle).joined(separator: ", ")
+            info += "\n\nClosing the tabs ends the running processes in \(names)."
+        }
+        alert.informativeText = info
         alert.addButton(withTitle: "Remove Folder Only")
         alert.addButton(withTitle: "Cancel")
+        let closeTabs = alert.addButton(withTitle: members.count == 1 ? "Close Tab Too" : "Close Tabs Too")
+        closeTabs.hasDestructiveAction = true
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }
             switch response {
             case .alertFirstButtonReturn:
-                guard CloseConfirmation.confirm(tabs: members.filter(\.hasActiveJobs), action: "Close Tabs") else { return }
-                self.model.closeFolder(id, closingTabs: true)
-            case .alertSecondButtonReturn:
                 self.model.closeFolder(id, closingTabs: false)
+            case .alertThirdButtonReturn:
+                self.model.closeFolder(id, closingTabs: true)
             default:
                 break
             }
@@ -595,6 +612,7 @@ final class PrestelWindowRestoration: NSObject, NSWindowRestoration {
 /// Window glass whose tint follows the view's own effective appearance.
 /// Driving the tint from `effectiveAppearance` keeps AppKit glass in sync
 /// with the SwiftUI chrome even if appearance invalidations race.
+@available(macOS 26.0, *)
 final class ThemedGlassView: NSGlassEffectView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -834,14 +852,30 @@ struct TerminalToolbar: View {
     var session: TerminalSession?
     var showsNavigation = true
     var showsReviewToggle = true
+    @State private var availableWidth: CGFloat = .infinity
+    @State private var fullWidth: CGFloat = 0
+    @State private var compactWidth: CGFloat = 0
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            controls(compactNavigation: false, showsHeader: true)
-            controls(compactNavigation: true, showsHeader: true)
-            controls(compactNavigation: true, showsHeader: false)
-        }
+        // Not ViewThatFits: glass inside it never shows its interactive press.
+        controls(
+            compactNavigation: availableWidth < fullWidth,
+            showsHeader: availableWidth >= compactWidth
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+        .background {
+            ZStack {
+                controls(compactNavigation: false, showsHeader: true)
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullWidth = $0 }
+                controls(compactNavigation: true, showsHeader: true)
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { compactWidth = $0 }
+            }
+            .hidden()
+            .accessibilityHidden(true)
+        }
         .padding(.leading, showsNavigation && !model.sidebarVisible ? 80 : 12)
         .padding(.trailing, 12)
         .padding(.top, 12)

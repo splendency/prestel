@@ -85,6 +85,8 @@ final class CodeReviewModel: ObservableObject {
     }
     private var visibleFilesCache: (source: [ChangedFile], filter: ReviewFilter, hides: Bool, files: [ChangedFile])?
     @Published var commitDraft: CommitDraft?
+    /// Restored only in the repository it was typed in.
+    private var parkedCommit: (key: RepositoryKey, message: String, action: CommitAction)?
     private var commitGeneration = 0
     private var commitDraftTask: Task<Void, Never>?
 
@@ -98,9 +100,7 @@ final class CodeReviewModel: ObservableObject {
             loadState = .noTerminal
             snapshot = nil
             if commitDraft?.isCommitting != true {
-                commitDraftTask?.cancel()
-                commitGeneration += 1
-                commitDraft = nil
+                dropCommitDraft()
             }
             return
         }
@@ -134,12 +134,10 @@ final class CodeReviewModel: ObservableObject {
             diagnostic = nil
             largeLoadIDs = []
             watcher.stopAll()
-            activeKey = nil
             if commitDraft?.isCommitting != true {
-                commitDraftTask?.cancel()
-                commitGeneration += 1
-                commitDraft = nil
+                dropCommitDraft()
             }
+            activeKey = nil
         }
         publishWithoutAnimation { loadState = .resolving }
         watchTask?.cancel()
@@ -506,14 +504,27 @@ final class CodeReviewModel: ObservableObject {
     func openCommitComposer() {
         guard commitDraft == nil else { return }
         guard case .ready = loadState, let snapshot, !snapshot.isClean, !snapshot.waitingOnIndexLock else { return }
-        commitDraft = CommitDraft(stagedOnly: snapshot.files.contains(where: \.isStaged))
+        var draft = CommitDraft(stagedOnly: snapshot.files.contains(where: \.isStaged))
+        if let parked = parkedCommit, parked.key == activeKey {
+            draft.message = parked.message
+            draft.action = parked.action
+        }
+        commitDraft = draft
         CommitMessageGenerator.prewarm()
     }
 
     func closeCommitComposer() {
         guard commitDraft?.isCommitting != true else { return }
+        dropCommitDraft()
+    }
+
+    private func dropCommitDraft() {
         commitDraftTask?.cancel()
         commitGeneration += 1
+        if let draft = commitDraft, let activeKey {
+            let empty = draft.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            parkedCommit = empty ? nil : (activeKey, draft.message, draft.action)
+        }
         commitDraft = nil
     }
 
@@ -735,6 +746,7 @@ final class CodeReviewModel: ObservableObject {
                     self.commitDraft?.isCommitting = false
                     self.commitDraft?.notice = "Committed and pushed. The remote has no known pull request page."
                 case .committed:
+                    self.parkedCommit = nil
                     self.commitDraft = nil
                 case .committedPushFailed(let detail):
                     self.commitDraft?.isCommitting = false
@@ -815,9 +827,7 @@ final class CodeReviewModel: ObservableObject {
         publishWithoutAnimation { loadState = .hidden }
         isRefreshing = false
         if commitDraft?.isCommitting != true {
-            commitDraftTask?.cancel()
-            commitGeneration += 1
-            commitDraft = nil
+            dropCommitDraft()
         }
     }
 
@@ -827,6 +837,9 @@ final class CodeReviewModel: ObservableObject {
         debounceTask?.cancel()
         safetyTask?.cancel()
         watcher.stopAll()
+        if commitDraft?.isCommitting != true {
+            dropCommitDraft()
+        }
         activeKey = nil
         context = nil
         lastDirectory = nil
@@ -834,11 +847,6 @@ final class CodeReviewModel: ObservableObject {
         highlights = [:]
         largeLoadIDs = []
         isRefreshing = false
-        if commitDraft?.isCommitting != true {
-            commitDraftTask?.cancel()
-            commitGeneration += 1
-            commitDraft = nil
-        }
     }
 
     private func resolve(_ context: ReviewContext) async {
@@ -849,15 +857,14 @@ final class CodeReviewModel: ObservableObject {
             guard let key else {
                 snapshot = nil
                 if commitDraft?.isCommitting != true {
-                    commitDraftTask?.cancel()
-                    commitGeneration += 1
-                    commitDraft = nil
+                    dropCommitDraft()
                 }
                 publishWithoutAnimation { loadState = .noRepository }
                 isRefreshing = false
                 return
             }
             if activeKey != key {
+                dropCommitDraft()
                 if let activeKey {
                     presentationCache[activeKey] = presentation
                     watcher.stop(activeKey)
@@ -867,9 +874,6 @@ final class CodeReviewModel: ObservableObject {
                 diffs = [:]
                 highlights = [:]
                 largeLoadIDs = []
-                commitDraftTask?.cancel()
-                commitGeneration += 1
-                commitDraft = nil
             }
             publishWithoutAnimation { loadState = snapshot == nil ? .loading : loadState }
             snapshotGeneration += 1
@@ -895,9 +899,7 @@ final class CodeReviewModel: ObservableObject {
             guard self.context?.generation == context.generation else { return }
             snapshot = nil
             if commitDraft?.isCommitting != true {
-                commitDraftTask?.cancel()
-                commitGeneration += 1
-                commitDraft = nil
+                dropCommitDraft()
             }
             publishWithoutAnimation { loadState = .noWorkingTree }
             isRefreshing = false
@@ -905,9 +907,7 @@ final class CodeReviewModel: ObservableObject {
             guard self.context?.generation == context.generation else { return }
             snapshot = nil
             if commitDraft?.isCommitting != true {
-                commitDraftTask?.cancel()
-                commitGeneration += 1
-                commitDraft = nil
+                dropCommitDraft()
             }
             publishWithoutAnimation { loadState = .unavailable(message) }
             isRefreshing = false

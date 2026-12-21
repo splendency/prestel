@@ -24,6 +24,12 @@ struct TerminalProgramsTests {
         #expect(program("openhands")?.id == "openhands")
         #expect(program("grok")?.id == "grok")
         #expect(program("vibe")?.id == "mistral-vibe")
+        #expect(program("droid")?.id == "droid")
+        #expect(program("brew")?.id == "homebrew")
+        #expect(program("kiro-cli")?.id == "kiro")
+        #expect(program("gcloud")?.id == "gcloud")
+        #expect(program("clickhouse-client")?.id == "clickhouse")
+        #expect(program("deno")?.icon == .asset("deno"))
     }
 
     @Test func environmentAssignmentsAndWrappersNormalize() {

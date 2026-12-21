@@ -304,7 +304,10 @@ struct CodeReviewPanel: View {
             .accessibilityLabel("Commit changes")
 
             HStack(spacing: 0) {
-                ReviewMenuButton(symbol: "line.3.horizontal.decrease") {
+                ReviewMenuButton(
+                    symbol: filterActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease",
+                    isActive: filterActive
+                ) {
                     ReviewFilter.allCases.map { filter in
                         ReviewMenuItem(title: filter.title, isChecked: model.presentation.filter == filter) {
                             model.setFilter(filter)
@@ -316,8 +319,9 @@ struct CodeReviewPanel: View {
                         },
                     ]
                 }
-                .help("Filter")
+                .help(filterActive ? "Filter (on)" : "Filter")
                 .accessibilityLabel("Filter")
+                .accessibilityValue(filterActive ? "On" : "Off")
 
                 ChromeDivider()
 
@@ -368,6 +372,10 @@ struct CodeReviewPanel: View {
         }
     }
 
+    private var filterActive: Bool {
+        model.presentation.filter != .all || model.hidesFilesWithoutDiffs
+    }
+
     private func branchLabel(_ snapshot: ReviewSnapshot) -> String {
         if snapshot.revision.isDetached {
             let short = snapshot.revision.headOID.map { String($0.prefix(7)) } ?? "HEAD"
@@ -406,7 +414,9 @@ private struct ReviewMenuItem {
 /// mouse itself, so the glass behind it never sees the press.
 private struct ReviewMenuButton: View {
     var symbol: String
+    var isActive = false
     var items: () -> [ReviewMenuItem]
+    @State private var anchor = MenuAnchor()
 
     var body: some View {
         Button {
@@ -427,13 +437,33 @@ private struct ReviewMenuButton: View {
                 menu.addItem(item)
             }
             withExtendedLifetime(target) {
-                _ = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                if let view = anchor.view {
+                    let below = NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 4 : -4)
+                    _ = menu.popUp(positioning: nil, at: below, in: view)
+                } else {
+                    _ = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                }
             }
         } label: {
-            ReviewChromeSymbol(symbol: symbol)
+            ReviewChromeSymbol(symbol: symbol, isActive: isActive)
+                .background(MenuAnchorView(anchor: anchor))
         }
         .buttonStyle(.plain)
         .focusable(false)
+    }
+
+    final class MenuAnchor {
+        weak var view: NSView?
+    }
+
+    private struct MenuAnchorView: NSViewRepresentable {
+        let anchor: MenuAnchor
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            anchor.view = view
+            return view
+        }
+        func updateNSView(_ nsView: NSView, context: Context) { anchor.view = nsView }
     }
 
     private final class MenuTarget: NSObject {
@@ -691,11 +721,12 @@ private struct MouseDownView: NSViewRepresentable {
 
 private struct ReviewChromeSymbol: View {
     var symbol: String
+    var isActive = false
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Color.primary.opacity(0.72))
+            .foregroundStyle(isActive ? Color.accentColor : Color.primary.opacity(0.72))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
     }

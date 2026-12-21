@@ -222,7 +222,7 @@ private struct ChromeGlass: ViewModifier {
                         : Color.white.opacity(0.30)
                 )
             }
-            .glassEffect(.regular.interactive(interactive), in: Capsule())
+            .glassSurface(in: Capsule(), interactive: interactive)
             .overlay {
                 Capsule().strokeBorder(
                     Color.white.opacity(colorScheme == .dark ? 0.10 : 0.48),
@@ -258,6 +258,16 @@ extension View {
     /// (the Code Review bar did). Measure the width and pick the layout instead.
     func chromeGlass(interactive: Bool = false) -> some View {
         modifier(ChromeGlass(interactive: interactive))
+    }
+
+    /// Liquid Glass on macOS 26 and later; regular material before it.
+    @ViewBuilder
+    func glassSurface<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular.interactive(interactive), in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
     }
 
     func hoverFill<S: Shape>(_ shape: S) -> some View {

@@ -188,12 +188,61 @@ struct CommitTests {
         ].joined(separator: "\n")
         let fitted = CommitDigest.fit(diff, budget: 1_500)
         #expect(fitted.count <= 1_500 + 200)
-        #expect(fitted.contains("diff --git a/huge.swift"))
-        #expect(fitted.contains("diff --git a/small.swift"))
-        #expect(fitted.contains("new file notes.txt"))
-        // The small file is whole; the large ones are cut and say so.
-        #expect(fitted.contains("diff --git a/small.swift b/small.swift\nnew file mode 100644\n+code line\n+code line\n+code line"))
+        #expect(fitted.contains("diff --git a/huge.swift b/huge.swift (+2000 -0)"))
+        #expect(fitted.contains("diff --git a/small.swift b/small.swift (+3 -0)"))
+        #expect(fitted.contains("new file notes.txt (+600)"))
         #expect(fitted.contains("[truncated]"))
+    }
+
+    @Test func fitKeepsTheLargeRealChangeOverSmallNoise() {
+        let bigPath = "Prestel/Review/CommitPlanner.swift"
+        let hunks = (1...40).map { index in
+            [
+                "@@ -\(index * 30),3 +\(index * 30),6 @@ func step\(index)() {",
+                "-        let budget\(index) = legacyBudget(\(index))",
+                "+        let budget\(index) = proportionalBudget(for: section\(index))",
+                "+        let kept\(index) = trimmed(section\(index), to: budget\(index))",
+                "+        output.append(kept\(index))"
+            ].joined(separator: "\n")
+        }
+        let big = (["diff --git a/\(bigPath) b/\(bigPath)"] + hunks).joined(separator: "\n")
+        let noise = (1...8).map { index in
+            [
+                "diff --git a/Docs/note\(index).md b/Docs/note\(index).md",
+                "@@ -1,2 +1,2 @@",
+                "-Old wording for note number \(index), kept short.",
+                "+New wording for note number \(index), kept short.",
+                "@@ -9,2 +9,2 @@",
+                "-Trailing line \(index) before the tidy-up.",
+                "+Trailing line \(index) after the tidy-up."
+            ].joined(separator: "\n")
+        }
+        let budget = 3_000
+        let fitted = CommitDigest.fit(([big] + noise).joined(separator: "\n"), budget: budget)
+
+        #expect(fitted.count <= budget + 200)
+        #expect(fitted.contains("diff --git a/\(bigPath) b/\(bigPath) (+120 -40)"))
+        for index in 1...8 {
+            #expect(fitted.contains("diff --git a/Docs/note\(index).md b/Docs/note\(index).md (+2 -2)"))
+        }
+        #expect(!fitted.contains("more files not shown"))
+
+        let sections = fitted.components(separatedBy: "diff --git ").filter { !$0.isEmpty }
+        let bigSection = sections.first { $0.hasPrefix("a/\(bigPath)") } ?? ""
+        let noiseCharacters = sections.filter { !$0.hasPrefix("a/\(bigPath)") }.reduce(0) { $0 + $1.count }
+        // The big file is most of the diff, so it keeps more room than all the noise together.
+        #expect(bigSection.count > noiseCharacters, "\(fitted)")
+        #expect(bigSection.contains("proportionalBudget(for: section1)"))
+        #expect(bigSection.components(separatedBy: "proportionalBudget(for:").count - 1 >= 8)
+    }
+
+    @Test func proportionalBudgetsCutEverySectionByTheSameFraction() {
+        #expect(CommitDigest.proportionalBudgets(sizes: [1_000, 100, 100], total: 600, multipliers: [1, 1, 1]) == [500, 50, 50])
+        #expect(CommitDigest.proportionalBudgets(sizes: [100, 10], total: 500, multipliers: [1, 1]) == [100, 10])
+        // A down-weighted test file's surplus goes back to production code.
+        #expect(CommitDigest.proportionalBudgets(sizes: [1_000, 1_000], total: 1_300, multipliers: [1, 0.3]) == [1_000, 300])
+        #expect(CommitDigest.proportionalBudgets(sizes: [0, 50], total: 10, multipliers: [1, 1]) == [0, 10])
+        #expect(CommitDigest.proportionalBudgets(sizes: [50], total: 0, multipliers: [1]) == [0])
     }
 
     @Test func fitStaysBoundedWithHundredsOfFiles() {
@@ -1017,6 +1066,24 @@ struct CommitComposerModelTests {
         #expect(recorded?.paths == ["IOStrip.cpp"])
         #expect(recorded?.push == false)
         #expect(model.commitDraft == nil)
+    }
+
+    @Test func closingKeepsTheTypedMessage() async {
+        let model = CodeReviewModel(service: RecordingCommitService(pushFailure: nil), watcher: CommitNullWatcher(), expandByDefault: false)
+        model.bind(visible: true, windowID: UUID(), session: TerminalSession(descriptor: TabDescriptor(directory: "/tmp/repo-b")))
+        await waitUntil { model.loadState == .ready }
+        model.openCommitComposer()
+        model.updateCommitMessage("Fix send slot visibility")
+        model.updateCommitAction(.push)
+        model.closeCommitComposer()
+        #expect(model.commitDraft == nil)
+        model.openCommitComposer()
+        #expect(model.commitDraft?.message == "Fix send slot visibility")
+        #expect(model.commitDraft?.action == .push)
+        model.updateCommitMessage("")
+        model.closeCommitComposer()
+        model.openCommitComposer()
+        #expect(model.commitDraft?.message == "")
     }
 
     @Test func failedPushStaysInTheComposer() async {

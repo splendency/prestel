@@ -7,7 +7,7 @@ extension TabRowHitNSView {
         if isFolder {
             addRenameItem(to: menu)
             if onDeleteFolder != nil {
-                let deleteItem = NSMenuItem(title: "Delete Folder", action: #selector(deleteFolderFromMenu(_:)), keyEquivalent: "")
+                let deleteItem = NSMenuItem(title: "Remove Folder", action: #selector(deleteFolderFromMenu(_:)), keyEquivalent: "")
                 deleteItem.target = self
                 menu.addItem(deleteItem)
             }

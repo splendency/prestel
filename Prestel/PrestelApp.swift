@@ -305,7 +305,7 @@ struct PrestelSettingsView: View {
                 .padding(.bottom, 36)
                 .frame(maxWidth: .infinity)
             }
-            .scrollEdgeEffectStyle(.hard, for: .top)
+            .hardScrollEdgeEffect(.top)
             .scrollIndicators(.hidden)
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -606,11 +606,11 @@ private struct SettingsImagePicker: View {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .strokeBorder(.primary.opacity(0.12), lineWidth: 1)
                     }
-                    .padding(3)
+                    .padding(3.5)
                     .overlay {
                         if isSelected {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(Color.accentColor, lineWidth: 2.5)
+                            RoundedRectangle(cornerRadius: 10.5, style: .continuous)
+                                .strokeBorder(Color.accentColor, lineWidth: 3)
                         }
                     }
 

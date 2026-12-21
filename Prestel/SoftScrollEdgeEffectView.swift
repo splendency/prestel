@@ -8,8 +8,35 @@ extension View {
     }
 
     func softScrollBar<Bar: View>(_ edge: VerticalEdge, @ViewBuilder bar: () -> Bar) -> some View {
-        scrollEdgeEffectHidden(true, for: edge == .top ? .top : .bottom)
+        systemScrollEdgeEffectHidden(edge)
             .safeAreaInset(edge: edge, spacing: 0, content: bar)
+    }
+
+    @ViewBuilder
+    private func systemScrollEdgeEffectHidden(_ edge: VerticalEdge) -> some View {
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: edge == .top ? .top : .bottom)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func topSafeAreaBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        if #available(macOS 26.0, *) {
+            safeAreaBar(edge: .top, spacing: 0, content: bar)
+        } else {
+            safeAreaInset(edge: .top, spacing: 0, content: bar)
+        }
+    }
+
+    @ViewBuilder
+    func hardScrollEdgeEffect(_ edges: Edge.Set) -> some View {
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectStyle(.hard, for: edges)
+        } else {
+            self
+        }
     }
 }
 

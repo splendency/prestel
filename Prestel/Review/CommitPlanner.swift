@@ -130,11 +130,13 @@ enum CommitDigest {
     }
 
     static let maxDiffLineLength = 240
+    static let minimumBodyCharacters = 120
 
     /// Trims a diff to roughly `budget` characters without a model. Every file
-    /// keeps its header, short files stay whole, new files keep a structural
-    /// outline from across the file, and modified files drop boilerplate/context
-    /// before trimming hunk bodies evenly.
+    /// keeps its header with its added and removed line counts, every file's
+    /// body is cut by the same fraction, new files keep a structural outline from
+    /// across the file, and modified files drop boilerplate/context before
+    /// trimming hunk bodies evenly.
     static func fit(_ text: String, budget: Int) -> String {
         precondition(budget > 0)
         let text = compactDataPayloads(text)
@@ -161,15 +163,25 @@ enum CommitDigest {
         let sections = order.map { parsed[$0] }
         let bodies = order.map { condensedBodies[$0] }
 
-        // Every file keeps its header line. Small files stay whole first, and any
-        // remaining budget is distributed with sqrt-size weighting while keeping
-        // test diffs from crowding out production changes.
+        // Every file keeps its header line. The rest of the budget is shared in
+        // proportion to each file's size, so the largest change keeps the most,
+        // while test diffs are weighted down so they don't crowd out production
+        // changes.
         let marker = "\n[truncated]"
         let reserved = sections.reduce(0) { $0 + $1.header.count + 1 + marker.count }
         let totalAvailable = max(budget - reserved, 0)
         let sizes = bodies.map { $0.reduce(0) { $0 + $1.count + 1 } }
         let multipliers = sections.map { (hasNonTest && $0.isTestFile) ? 0.30 : 1.0 }
-        let allowance = allocateBudgets(sizes: sizes, total: totalAvailable, multipliers: multipliers)
+        // A floor first, so even a heavily cut file shows its first changed line.
+        // With too many files for that, every file gets only its share.
+        let firstChanges = bodies.map { min(firstChangeCost($0), minimumBodyCharacters) }
+        let floors = firstChanges.reduce(0, +) * 4 <= totalAvailable ? firstChanges : sizes.map { _ in 0 }
+        let shares = proportionalBudgets(
+            sizes: zip(sizes, floors).map { $0 - $1 },
+            total: totalAvailable - floors.reduce(0, +),
+            multipliers: multipliers
+        )
+        let allowance = zip(floors, shares).map { $0 + $1 }
 
         let clipped = sections.indices.map { index -> String in
             let section = sections[index]
@@ -240,18 +252,22 @@ enum CommitDigest {
             let isNewGitDiff = body.prefix(5).contains { $0.hasPrefix("new file mode ") || $0 == "--- /dev/null" }
             let isNewFile = isUntracked || isNewGitDiff
             let path = extractPath(from: header)
+            let counts: String
             let weight: Int
             if isUntracked {
+                let shown = body.filter { !$0.isEmpty && !($0.hasPrefix("[") && $0.hasSuffix("]")) }.count
                 weight = max(body.count, 1)
+                counts = shown == 0 ? ""
+                    : body.contains("[rest of file not shown]") ? " (+\(shown) lines shown, file is longer)"
+                    : " (+\(shown))"
             } else {
-                let changed = body.filter {
-                    ($0.hasPrefix("+") && !$0.hasPrefix("+++ ")) ||
-                    ($0.hasPrefix("-") && !$0.hasPrefix("--- "))
-                }.count
-                weight = max(changed, 1)
+                let added = body.count { $0.hasPrefix("+") && !$0.hasPrefix("+++ ") }
+                let removed = body.count { $0.hasPrefix("-") && !$0.hasPrefix("--- ") }
+                weight = max(added + removed, 1)
+                counts = added + removed == 0 ? "" : " (+\(added) -\(removed))"
             }
             return Section(
-                header: header,
+                header: header + counts,
                 path: path,
                 isNewFile: isNewFile,
                 isUntracked: isUntracked,
@@ -284,9 +300,47 @@ enum CommitDigest {
         return header
     }
 
-    private static func allocateBudgets(sizes: [Int], total: Int, multipliers: [Double]? = nil) -> [Int] {
+    /// The characters of a body up to and including its first added or removed line.
+    private static func firstChangeCost(_ lines: [String]) -> Int {
+        var cost = 0
+        for line in lines {
+            cost += line.count + 1
+            if line.hasPrefix("+") || line.hasPrefix("-") { return cost }
+        }
+        return lines.first.map { $0.count + 1 } ?? 0
+    }
+
+    /// Shares `total` in proportion to size × multiplier, so every section is
+    /// cut by the same fraction. A section whose share covers it stays whole and
+    /// its surplus goes back to the others.
+    static func proportionalBudgets(sizes: [Int], total: Int, multipliers: [Double]) -> [Int] {
+        var allowance = [Int](repeating: 0, count: sizes.count)
+        var open = Set(sizes.indices.filter { sizes[$0] > 0 })
+        var remaining = max(total, 0)
+        while !open.isEmpty, remaining > 0 {
+            let totalWeight = open.reduce(0.0) { $0 + Double(sizes[$1]) * multipliers[$1] }
+            guard totalWeight > 0 else { break }
+            let budget = remaining
+            func share(_ index: Int) -> Int {
+                Int(Double(budget) * Double(sizes[index]) * multipliers[index] / totalWeight)
+            }
+            let whole = open.filter { share($0) >= sizes[$0] }
+            guard !whole.isEmpty else {
+                for index in open { allowance[index] = share(index) }
+                break
+            }
+            for index in whole {
+                allowance[index] = sizes[index]
+                remaining -= sizes[index]
+                open.remove(index)
+            }
+        }
+        return allowance
+    }
+
+    private static func allocateBudgets(sizes: [Int], total: Int) -> [Int] {
         guard !sizes.isEmpty, total > 0 else { return [Int](repeating: 0, count: sizes.count) }
-        let mults = multipliers ?? [Double](repeating: 1.0, count: sizes.count)
+        let mults = [Double](repeating: 1.0, count: sizes.count)
         var allowance = [Int](repeating: 0, count: sizes.count)
         var unsatisfied = Set(sizes.indices)
         var remaining = total
@@ -451,13 +505,15 @@ enum CommitDigest {
     private static func scanDeclarationsAndComments(
         in lines: [String],
         initialInString: Bool = false
-    ) -> (declarations: [Int], comments: [Int]) {
+    ) -> (declarations: [Int], comments: [Int], stringContent: Set<Int>) {
         var declarations: [Int] = []
         var comments: [Int] = []
+        var stringContent = Set<Int>()
         var inMultilineString = initialInString
         for (idx, rawLine) in lines.enumerated() {
             let content = rawLine.hasPrefix("+") ? String(rawLine.dropFirst()) : rawLine
             if updateMultilineStringState(content, inString: &inMultilineString) {
+                stringContent.insert(idx)
                 continue
             }
             if isDeclarationLine(content) {
@@ -466,7 +522,7 @@ enum CommitDigest {
                 comments.append(idx)
             }
         }
-        return (declarations, comments)
+        return (declarations, comments, stringContent)
     }
 
     private static func compactHunkHeader(_ header: String) -> String {
@@ -504,7 +560,7 @@ enum CommitDigest {
                 chosen.insert(idx)
                 used += lines[idx].count + 1
             }
-            for idx in lines.indices where !chosen.contains(idx) {
+            for idx in lines.indices where !chosen.contains(idx) && !scanned.stringContent.contains(idx) {
                 let trimmed = lines[idx].dropFirst().trimmingCharacters(in: .whitespaces)
                 if trimmed.isEmpty || trimmed == "{" || trimmed == "}" { continue }
                 if used + lines[idx].count + 1 > budget { break }

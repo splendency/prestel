@@ -223,6 +223,7 @@ enum FindBarLayout {
     static let buttonWidth: CGFloat = 28
     static let buttonCount = 4
     static let spacing: CGFloat = 6
+    static let closeGap: CGFloat = 6
     static let leadingPadding: CGFloat = 12
     static let trailingPadding: CGFloat = 4
     static let outerLeading: CGFloat = 12
@@ -244,6 +245,7 @@ enum FindBarLayout {
                 + fieldWidth
                 + counterWidth
                 + buttonWidth * CGFloat(FindBarLayout.buttonCount)
+                + FindBarLayout.closeGap
                 + trailingPadding
         }
 
@@ -365,12 +367,13 @@ struct TerminalFindBar: View {
                     find.next()
                 }
                 FindBarButton(symbol: "xmark", help: "Close (Esc)", width: metrics.buttonWidth, action: close)
+                    .padding(.leading, FindBarLayout.closeGap)
             }
         }
         .padding(.leading, metrics.leadingPadding)
         .padding(.trailing, metrics.trailingPadding)
         .frame(height: FindBarLayout.barHeight)
-        .chromeGlass()
+        .chromeGlass(interactive: true)
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.32 : 0.12), radius: 10, y: 4)
         .transaction { $0.animation = nil }
         .accessibilityElement(children: .contain)

@@ -8,7 +8,15 @@ enum CommitMessageGenerator {
     /// instead of being summarized by extra model passes.
     static let evidenceCharacters = 7_000
 
+    static let olderSystemReason = "Drafting needs macOS 26 or later."
+
     static func unavailableReason() -> String? {
+        guard #available(macOS 26.0, *) else { return olderSystemReason }
+        return modelUnavailableReason()
+    }
+
+    @available(macOS 26.0, *)
+    private static func modelUnavailableReason() -> String? {
         switch SystemLanguageModel.default.availability {
         case .available:
             if SystemLanguageModel.default.supportsLocale() { return nil }
@@ -27,7 +35,7 @@ enum CommitMessageGenerator {
     /// Loads the model ahead of the first Draft so the first draft is not slower
     /// than the rest.
     static func prewarm() {
-        guard unavailableReason() == nil else { return }
+        guard #available(macOS 26.0, *), modelUnavailableReason() == nil else { return }
         LanguageModelSession(instructions: CommitMessagePrompt.instructions).prewarm()
     }
 
@@ -47,7 +55,8 @@ enum CommitMessageGenerator {
         stagedOnly: Bool = false,
         onPartial: @MainActor @Sendable (String) -> Void = { _ in }
     ) async throws -> String {
-        if let reason = unavailableReason() { throw CommitNameError.unavailable(reason) }
+        guard #available(macOS 26.0, *) else { throw CommitNameError.unavailable(olderSystemReason) }
+        if let reason = modelUnavailableReason() { throw CommitNameError.unavailable(reason) }
 
         let instructionTokens = await cachedInstructionTokenCount()
         return try await generate(
@@ -191,6 +200,7 @@ enum CommitMessageGenerator {
 
     static func mappedError(_ error: Error) -> Error {
         if error is CancellationError { return error }
+        guard #available(macOS 26.0, *) else { return error }
         if #available(macOS 27.0, *) {
             if let lmError = error as? LanguageModelError {
                 switch lmError {
@@ -236,11 +246,13 @@ enum CommitMessageGenerator {
         return error
     }
 
+    @available(macOS 26.0, *)
     private static func cachedInstructionTokenCount() async -> Int? {
         guard #available(macOS 26.4, *) else { return nil }
         return try? await SystemLanguageModel.default.tokenCount(for: Instructions(CommitMessagePrompt.instructions))
     }
 
+    @available(macOS 26.0, *)
     private static func fitsContextWindow(prompt: String, bulletLimit: Int, instructionTokens: Int?) async -> Bool {
         guard #available(macOS 26.4, *) else { return true }
         let model = SystemLanguageModel.default
@@ -264,6 +276,7 @@ enum CommitMessageGenerator {
         }
     }
 
+    @available(macOS 26.0, *)
     private static func generationSchema(for bulletLimit: Int) -> GenerationSchema {
         switch bulletLimit {
         case ...0: CommitSubjectOnlyDraft.generationSchema
@@ -274,6 +287,7 @@ enum CommitMessageGenerator {
         }
     }
 
+    @available(macOS 26.0, *)
     private static func draft(
         _ prompt: String,
         bulletLimit: Int,
@@ -340,12 +354,14 @@ enum CommitNameError: Error, Equatable {
 // Field descriptions are plain labels on purpose: the on-device model copies
 // constraint wording into the field ("at most 72 characters"). The rules are in
 // `CommitMessagePrompt.instructions`.
+@available(macOS 26.0, *)
 @Generable
 private struct CommitSubjectOnlyDraft {
     @Guide(description: "The commit subject line")
     var subject: String
 }
 
+@available(macOS 26.0, *)
 @Generable
 private struct CommitDraft2 {
     @Guide(description: "Key changes", .maximumCount(2))
@@ -355,6 +371,7 @@ private struct CommitDraft2 {
     var subject: String
 }
 
+@available(macOS 26.0, *)
 @Generable
 private struct CommitDraft3 {
     @Guide(description: "Key changes", .maximumCount(3))
@@ -364,6 +381,7 @@ private struct CommitDraft3 {
     var subject: String
 }
 
+@available(macOS 26.0, *)
 @Generable
 private struct CommitDraft4 {
     @Guide(description: "Key changes", .maximumCount(4))
@@ -373,6 +391,7 @@ private struct CommitDraft4 {
     var subject: String
 }
 
+@available(macOS 26.0, *)
 @Generable
 private struct CommitDraft5 {
     @Guide(description: "Key changes", .maximumCount(5))

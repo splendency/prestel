@@ -719,6 +719,7 @@ struct PrestelTests {
 
         // Glass tint follows the view's own effective appearance so AppKit
         // and SwiftUI chrome can't diverge into a half-light/half-dark state.
+        guard #available(macOS 26.0, *) else { return }
         let glass = ThemedGlassView()
         glass.appearance = NSAppearance(named: .darkAqua)
         glass.refreshTint()

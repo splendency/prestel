@@ -391,7 +391,7 @@ private struct TerminalDetailSurface: View {
                 DetailCard {
                     if model.selectedTab?.kind == .settings {
                         PrestelSettingsView()
-                            .safeAreaBar(edge: .top, spacing: 0) { TerminalToolbar(model: model) }
+                            .topSafeAreaBar { TerminalToolbar(model: model) }
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         VStack(spacing: 0) {
@@ -510,7 +510,7 @@ private struct TerminalDetailSurface: View {
             }
             if session.kind == .settings {
                 pane
-                    .safeAreaBar(edge: .top, spacing: 0) { toolbar }
+                    .topSafeAreaBar { toolbar }
             } else {
                 VStack(spacing: 0) {
                     toolbar

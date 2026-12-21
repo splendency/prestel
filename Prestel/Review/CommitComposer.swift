@@ -25,6 +25,7 @@ private enum CommitMetrics {
     static let sectionRadius: CGFloat = 20
     static let fieldRadius: CGFloat = 12
     static let buttonHeight: CGFloat = 38
+    static let closeSide = ShellMetrics.navigationHeight
     /// The message section has a fixed height: a notice takes the place of the
     /// hint line and the message box gives up the room, so the card never resizes.
     static let messageRowHeight: CGFloat = 24
@@ -58,6 +59,7 @@ private struct CommitDialog: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
+            header
             messageSection
             CommitActionPicker(selection: actionBinding, isDisabled: model.commitDraft?.isCommitting == true)
                 .pointerStyle(.default)
@@ -70,25 +72,43 @@ private struct CommitDialog: View {
             RoundedRectangle(cornerRadius: CommitMetrics.cardRadius, style: .continuous)
                 .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.55))
         }
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: CommitMetrics.cardRadius, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: CommitMetrics.cardRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: CommitMetrics.cardRadius, style: .continuous)
                 .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.12 : 0.6), lineWidth: 0.5)
         }
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.40 : 0.16), radius: 30, y: 16)
-        .background {
-            // Escape closes, as the old close button did.
-            Button("Close") { model.closeCommitComposer() }
-                .keyboardShortcut(.cancelAction)
-                .disabled(model.commitDraft?.isCommitting == true)
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Commit")
     }
 
     // MARK: Sections
+
+    private var header: some View {
+        ZStack {
+            Text("Commit")
+                .font(.system(size: 15, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Button {
+                    model.closeCommitComposer()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: CommitMetrics.closeSide, height: CommitMetrics.closeSide)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .chromeGlass(interactive: true)
+                .keyboardShortcut(.cancelAction)
+                .disabled(model.commitDraft?.isCommitting == true)
+                .help("Close (Esc)")
+                .accessibilityLabel("Close")
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: CommitMetrics.closeSide)
+    }
 
     private var messageSection: some View {
         CommitSection {
@@ -169,7 +189,6 @@ private struct CommitDialog: View {
                 if model.commitDraft?.isGenerating == true {
                     ProgressView()
                         .controlSize(.mini)
-                        .tint(.white)
                 } else {
                     Image(systemName: "sparkles")
                 }
@@ -179,7 +198,7 @@ private struct CommitDialog: View {
             .padding(.horizontal, 10)
             .frame(height: 24)
         }
-        .buttonStyle(CommitPrimaryButtonStyle())
+        .buttonStyle(CommitSecondaryButtonStyle())
         .disabled(generateDisabled)
         .help("Draft a message on this Mac with Apple Intelligence")
     }
@@ -230,9 +249,8 @@ private struct CommitDialog: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CommitSecondaryButtonStyle())
                 .disabled(isBusy)
                 .help(stagedOnly ? "Commit all working tree changes instead" : "Commit only staged changes")
             }
@@ -426,5 +444,25 @@ private struct CommitPrimaryButtonStyle: ButtonStyle {
             .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.45)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private struct CommitSecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SecondaryLabel(configuration: configuration)
+    }
+
+    private struct SecondaryLabel: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
+
+        var body: some View {
+            let base = colorScheme == .dark ? 0.10 : 0.07
+            configuration.label
+                .background(Capsule().fill(Color.primary.opacity(base + (configuration.isPressed ? 0.10 : 0))))
+                .contentShape(Capsule())
+                .opacity(isEnabled ? 1 : 0.45)
+        }
     }
 }

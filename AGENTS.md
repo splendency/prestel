@@ -1,5 +1,21 @@
 # Prestel
 
+## UI/UX design
+
+At the start of every task in this project, read and follow the three UI/UX skills:
+`/Users/ianesquivel/Library/CloudStorage/GoogleDrive-ianesquivel2006@gmail.com/My Drive/AI files/skills/app-ui-ux-standard/SKILL.md` (Apple HIG, usability heuristics, Laws of UX,
+WCAG), `/Users/ianesquivel/Library/CloudStorage/GoogleDrive-ianesquivel2006@gmail.com/My Drive/AI files/skills/Enrico-Learned-UI-UX/SKILL.md` (Enrico
+Tartarotti's UI/UX bar) and `/Users/ianesquivel/Library/CloudStorage/GoogleDrive-ianesquivel2006@gmail.com/My Drive/AI files/skills/layout-and-spacing/SKILL.md` (padding,
+spacing, alignment, radii and sizes). Read their `references/` files when the matching work
+comes up. The rules in this file win where they conflict.
+
+## Clean code
+
+At the start of every task that writes, changes, reviews or refactors code, read
+and follow `/Users/ianesquivel/Library/CloudStorage/GoogleDrive-ianesquivel2006@gmail.com/My Drive/AI files/skills/clean-codebase/SKILL.md`.
+Read its `references/` files when the matching work comes up. The rules in this
+project win where they conflict.
+
 ## Glass buttons
 
 - Every clickable control on glass gets the system press: `.chromeGlass(interactive: true)` (or `.glassEffect(.regular.interactive())`).

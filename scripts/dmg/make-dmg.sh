@@ -42,6 +42,7 @@ fi
 appcast=$here/../../appcast.xml
 if [[ -x $sign_update && -f $appcast ]]; then
   version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$app/Contents/Info.plist")
+  min_system=$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$app/Contents/Info.plist")
   siginfo=$("$sign_update" "$out")
   sig=$(echo "$siginfo" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')
   len=$(echo "$siginfo" | sed -n 's/.*length="\([0-9]*\)".*/\1/p')
@@ -53,7 +54,7 @@ if [[ -x $sign_update && -f $appcast ]]; then
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <pubDate>$pubdate</pubDate>
       <enclosure url=\"https://github.com/willisesquivel/prestel/releases/download/v$version/Prestel-$version.dmg\" sparkle:edSignature=\"$sig\" length=\"$len\" type=\"application/octet-stream\"/>
-      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>$min_system</sparkle:minimumSystemVersion>
     </item>"
   python3 - "$appcast" "$item" <<'PY'
 import sys

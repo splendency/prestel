@@ -34,10 +34,12 @@ Unicode, IME input, and selection work as they do anywhere else.
 
 ## Requirements
 
-- macOS 26 or later. The download is a universal app for Apple Silicon and Intel.
+- macOS 15 or later. The download is a universal app for Apple Silicon and Intel.
+  macOS 26 adds Liquid Glass; macOS 15 uses the standard translucent window
+  material instead.
 - Git, for Code Review
-- Optional: Apple Silicon with Apple Intelligence turned on, for commit message
-  drafts
+- Optional: macOS 26 or later on Apple Silicon with Apple Intelligence turned
+  on, for commit message drafts
 
 ## Install
 
@@ -74,8 +76,8 @@ Press Draft in the commit sheet and Prestel writes the message from the diff
 and your recent commit subjects, using the language model built into macOS
 through Apple Intelligence. There is nothing to download, no account or API
 key, and no setting. If Draft is unavailable, the sheet says why, for example
-that Apple Intelligence is off in System Settings or that the Mac is an Intel
-Mac.
+that Apple Intelligence is off in System Settings, that the Mac is an Intel
+Mac, or that it runs a macOS older than 26.
 
 The message appears in the box as it is written. The model runs on your Mac.
 

@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import SwiftUI
 
@@ -9,6 +10,7 @@ extension TerminalProgramIcon: ExpressibleByStringLiteral {
 
 extension TerminalSession {
     var sidebarIcon: TerminalProgramIcon {
+        if kind == .settings { return .sfSymbol("gearshape.fill") }
         return activeProgram?.icon ?? .terminal
     }
 }
@@ -172,35 +174,30 @@ enum TerminalProgramAppIcon {
         let key = "\(name) \(pixels)" as NSString
         if let cached = sized.object(forKey: key) { return cached }
         var proposed = CGRect(x: 0, y: 0, width: 512, height: 512)
-        guard var bitmap = source?.cgImage(forProposedRect: &proposed, context: nil, hints: nil) else {
+        guard let bitmap = source?.cgImage(forProposedRect: &proposed, context: nil, hints: nil) else {
             return nil
         }
-        let canvasPixels = max(1, Int((CGFloat(pixels) * canvasScale).rounded()))
-        while bitmap.width >= canvasPixels * 2, let half = resample(bitmap, to: bitmap.width / 2) { bitmap = half }
-        let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        context.interpolationQuality = .high
-        let canvasSide = CGFloat(pixels) * canvasScale
-        let canvasOrigin = (CGFloat(pixels) - canvasSide) / 2
-        context.draw(bitmap, in: CGRect(x: canvasOrigin, y: canvasOrigin, width: canvasSide, height: canvasSide))
-        guard let fitted = context.makeImage() else { return nil }
+        let inset = Int((CGFloat(pixels) * (canvasScale - 1) / 2).rounded())
+        guard let canvas = resample(bitmap, to: pixels + inset * 2),
+              let fitted = canvas.cropping(to: CGRect(x: inset, y: inset, width: pixels, height: pixels))
+        else { return nil }
         let image = NSImage(cgImage: fitted, size: NSSize(width: side, height: side))
         sized.setObject(image, forKey: key)
         return image
     }
 
     private static func resample(_ image: CGImage, to pixels: Int) -> CGImage? {
-        let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
-        return context.makeImage()
+        guard let format = vImage_CGImageFormat(
+            bitsPerComponent: 8, bitsPerPixel: 32,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        ), var source = try? vImage_Buffer(cgImage: image, format: format) else { return nil }
+        defer { source.free() }
+        guard var target = try? vImage_Buffer(width: pixels, height: pixels, bitsPerPixel: 32) else { return nil }
+        defer { target.free() }
+        guard vImageScale_ARGB8888(&source, &target, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+        else { return nil }
+        return try? target.createCGImage(format: format)
     }
 }
 
