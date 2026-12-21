@@ -158,7 +158,7 @@ struct WindowBackdrop: View {
         Rectangle()
             .fill(
                 material == InterfaceMaterial.solid.rawValue
-                    ? Color(nsColor: .windowBackgroundColor)
+                    ? Color(nsColor: AppColors.solidWindow)
                     : colorScheme == .dark ? Color.black.opacity(0.20) : Color.white.opacity(0.08)
             )
             .ignoresSafeArea()
@@ -389,11 +389,17 @@ private struct TerminalDetailSurface: View {
                 splitCards(split: split, leading: leading, trailing: trailing)
             } else {
                 DetailCard {
-                    VStack(spacing: 0) {
-                        TerminalToolbar(model: model)
-                        TerminalSurface(model: model)
+                    if model.selectedTab?.kind == .settings {
+                        PrestelSettingsView()
+                            .safeAreaBar(edge: .top, spacing: 0) { TerminalToolbar(model: model) }
+                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        VStack(spacing: 0) {
+                            TerminalToolbar(model: model)
+                            TerminalSurface(model: model)
+                        }
+                        .overlay(alignment: .topTrailing) { findBar }
                     }
-                    .overlay(alignment: .topTrailing) { findBar }
                 }
             }
         }
@@ -493,15 +499,22 @@ private struct TerminalDetailSurface: View {
         showsReviewToggle: Bool
     ) -> some View {
         DetailCard(isFocused: isFocused) {
-            VStack(spacing: 0) {
-                TerminalToolbar(
-                    model: model,
-                    session: session,
-                    showsNavigation: isPrimary,
-                    showsReviewToggle: showsReviewToggle
-                )
-                TerminalPane(session: session, isFocused: isFocused) {
-                    model.select(session.id)
+            let toolbar = TerminalToolbar(
+                model: model,
+                session: session,
+                showsNavigation: isPrimary,
+                showsReviewToggle: showsReviewToggle
+            )
+            let pane = TerminalPane(session: session, isFocused: isFocused) {
+                model.select(session.id)
+            }
+            if session.kind == .settings {
+                pane
+                    .safeAreaBar(edge: .top, spacing: 0) { toolbar }
+            } else {
+                VStack(spacing: 0) {
+                    toolbar
+                    pane
                 }
             }
         }
@@ -524,7 +537,7 @@ struct DetailCard<Content: View>: View {
             RoundedRectangle(cornerRadius: ShellMetrics.detailCornerRadius, style: .continuous)
                 .fill(
                     isSolid
-                        ? Color(nsColor: .textBackgroundColor)
+                        ? Color(nsColor: AppColors.solidCard)
                         : colorScheme == .dark ? Color.black.opacity(0.38) : Color.white.opacity(0.16)
                 )
 

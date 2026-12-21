@@ -110,7 +110,7 @@ final class RepositoryWatcher: RepositoryWatching, @unchecked Sendable {
 }
 
 private final class StreamBox: @unchecked Sendable {
-    private static let queueKey = DispatchSpecificKey<UInt8>()
+    private let queueKey = DispatchSpecificKey<UInt8>()
     let queue: DispatchQueue
     var stream: FSEventStreamRef?
     var continuation: AsyncStream<RepositoryInvalidation>.Continuation?
@@ -124,7 +124,7 @@ private final class StreamBox: @unchecked Sendable {
 
     init() {
         queue = DispatchQueue(label: "prestel.review.fsevents")
-        queue.setSpecific(key: Self.queueKey, value: 1)
+        queue.setSpecific(key: queueKey, value: 1)
     }
 
     func enqueue(rescan: Bool, metadata: Bool, lockChanged: Bool?, files: [String]) {
@@ -165,7 +165,7 @@ private final class StreamBox: @unchecked Sendable {
     }
 
     func stop() {
-        if queue.getSpecific(key: Self.queueKey) != nil {
+        if DispatchQueue.getSpecific(key: queueKey) != nil {
             performStop()
         } else {
             queue.sync(execute: performStop)

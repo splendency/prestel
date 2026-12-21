@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     @discardableResult
     func createWindow(directory: String = ShellConfiguration.defaultDirectory, restoration: WindowDescriptor? = nil, show: Bool = true) -> TerminalWindowController {
+        if let restoration, let existing = controllers[restoration.id] { return existing }
         let controller = TerminalWindowController(model: TerminalModel(directory: directory, restoration: restoration))
         controllers[controller.model.id] = controller
         controller.onClose = { [weak self] id in self?.controllers.removeValue(forKey: id) }
@@ -84,6 +85,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return controller
     }
 
+    func openSettingsTab() {
+        if let controller = keyController { controller.model.showSettings() }
+        else { createWindow().model.showSettings() }
+    }
     @objc func newWindow(_ sender: Any?) {
         createWindow(directory: (NSApp.keyWindow?.windowController as? TerminalWindowController)?.model.selectedTab?.currentDirectory ?? ShellConfiguration.defaultDirectory)
     }
@@ -259,18 +264,19 @@ enum InterfaceMaterial: String, CaseIterable, Identifiable {
         guard let window else { return }
         let isSolid = current == .solid
         window.isOpaque = isSolid
-        window.backgroundColor = isSolid ? .windowBackgroundColor : .clear
+        window.backgroundColor = isSolid ? AppColors.solidWindow : .clear
     }
 
     @MainActor
     static func applyToAllWindows() {
-        AppDelegate.current?.controllers.values.forEach { apply(to: $0.window) }
-        apply(to: SettingsWindowController.shared.window)
+        AppDelegate.current?.controllers.values.forEach {
+            apply(to: $0.window)
+            $0.model.allSessions.forEach { $0.surface?.refreshColorsForCurrentAppearance() }
+        }
     }
 }
 
 struct PrestelSettingsView: View {
-    let navigation: SettingsNavigation
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("terminalFontSize") private var fontSize = 13.0
     @AppStorage("optionAsMeta") private var optionAsMeta = false
@@ -298,11 +304,9 @@ struct PrestelSettingsView: View {
                 .padding(.top, 26)
                 .padding(.bottom, 36)
                 .frame(maxWidth: .infinity)
-                .progressiveScrollContent()
             }
-            .id(navigation.current)
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .scrollIndicators(.hidden)
-            .softScrollBar(.top) { SettingsToolbar(navigation: navigation) }
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
         .onChange(of: appearanceMode) { _, mode in PrestelAppearance.apply(mode) }
@@ -316,110 +320,96 @@ struct PrestelSettingsView: View {
 
     @ViewBuilder
     private func page(compactPickers: Bool, stacksControls: Bool) -> some View {
-        switch navigation.current {
-        case .general:
-            SettingsContentSection(title: "New sessions") {
-                SettingsContentCard {
-                    SettingsContentRow(
-                        title: "Starting folder",
-                        detail: "Used when a new window has no folder to inherit from the current terminal.",
-                        stacksControl: stacksControls
-                    ) {
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Button("Choose Folder…", action: chooseDirectory)
-                                .controlSize(.small)
-                            Text(selectedDirectoryPath)
-                                .font(.system(.subheadline))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .textSelection(.enabled)
-                                .help(selectedDirectoryPath)
-                                .frame(maxWidth: 180, alignment: .trailing)
-                        }
-                    }
+        SettingsContentSection(title: "Appearance") {
+            SettingsContentCard {
+                SettingsPickerRow(
+                    title: "Interface appearance",
+                    detail: "Choose a fixed light or dark appearance, or follow your Mac.",
+                    isCompact: compactPickers
+                ) {
+                    SettingsImagePicker(selection: $appearanceMode, choices: SettingsImageChoice.appearances, isCompact: compactPickers)
                 }
-            }
-
-            SettingsContentSection(title: "Windows") {
-                SettingsContentCard {
-                    SettingsContentRow(title: "Open sidebar in new windows", detail: "Restored windows keep their own sidebar state.", stacksControl: stacksControls) {
-                        settingsSwitch("Open sidebar in new windows", isOn: $openSidebarInNewWindows)
-                    }
+                SettingsContentDivider()
+                SettingsPickerRow(
+                    title: "Tab icons style",
+                    detail: "Choose how icons appear next to tabs in the sidebar.",
+                    isCompact: compactPickers
+                ) {
+                    SettingsTabIconStylePicker(selection: $tabIconStyle, isCompact: compactPickers)
                 }
-            }
-
-            SettingsContentSection(title: "Notifications") {
-                SettingsContentCard {
-                    SettingsContentRow(title: "Notify when long commands finish", detail: "Post a notification when a command that ran over 10 seconds ends while you are in another tab or app.", stacksControl: stacksControls) {
-                        settingsSwitch("Notify when long commands finish", isOn: $notifyLongCommands)
-                    }
-                }
-            }
-
-        case .appearance:
-            SettingsContentSection(title: "Interface") {
-                SettingsContentCard {
-                    SettingsPickerRow(
-                        title: "Interface appearance",
-                        detail: "Choose a fixed light or dark appearance, or follow your Mac.",
+                SettingsContentDivider()
+                SettingsPickerRow(
+                    title: "Interface material",
+                    detail: "Translucent materials may affect performance.",
+                    isCompact: compactPickers
+                ) {
+                    SettingsImagePicker(
+                        selection: $interfaceMaterial,
+                        choices: SettingsImageChoice.materials(isDark: colorScheme == .dark),
                         isCompact: compactPickers
-                    ) {
-                        SettingsImagePicker(selection: $appearanceMode, choices: SettingsImageChoice.appearances, isCompact: compactPickers)
-                    }
-                    SettingsContentDivider()
-                    SettingsPickerRow(
-                        title: "Tab icons style",
-                        detail: "Choose how icons appear next to tabs in the sidebar.",
-                        isCompact: compactPickers
-                    ) {
-                        SettingsTabIconStylePicker(selection: $tabIconStyle, isCompact: compactPickers)
-                    }
+                    )
                 }
             }
+        }
 
-            SettingsContentSection(title: "Performance") {
-                SettingsContentCard {
-                    SettingsPickerRow(
-                        title: "Interface material",
-                        detail: "Translucent materials may affect performance.",
-                        isCompact: compactPickers
-                    ) {
-                        SettingsImagePicker(
-                            selection: $interfaceMaterial,
-                            choices: SettingsImageChoice.materials(isDark: colorScheme == .dark),
-                            isCompact: compactPickers
-                        )
-                    }
+        SettingsContentSection(title: "Terminal") {
+            SettingsContentCard {
+                SettingsContentRow(title: "Text size", detail: "Changes open terminals without changing the rest of the window.", stacksControl: stacksControls) {
+                    Stepper("\(Int(fontSize)) pt", value: $fontSize,
+                            in: Double(TerminalFontSize.minimum)...Double(TerminalFontSize.maximum))
+                        .controlSize(.small)
+                        .fixedSize()
+                }
+                SettingsContentDivider()
+                SettingsContentRow(title: "Use Option as Meta", detail: "Send Option as a terminal key instead of typing alternate characters.", stacksControl: stacksControls) {
+                    settingsSwitch("Use Option as Meta", isOn: $optionAsMeta)
                 }
             }
+        }
 
-        case .terminal:
-            SettingsContentSection(title: "Text") {
-                SettingsContentCard {
-                    SettingsContentRow(title: "Text size", detail: "Changes open terminals without changing the rest of the window.", stacksControl: stacksControls) {
-                        Stepper("\(Int(fontSize)) pt", value: $fontSize,
-                                in: Double(TerminalFontSize.minimum)...Double(TerminalFontSize.maximum))
+        SettingsContentSection(title: "Notifications") {
+            SettingsContentCard {
+                SettingsContentRow(title: "Notify when long commands finish", detail: "Post a notification when a command that ran over 10 seconds ends while you are in another tab or app.", stacksControl: stacksControls) {
+                    settingsSwitch("Notify when long commands finish", isOn: $notifyLongCommands)
+                }
+            }
+        }
+
+        SettingsContentSection(title: "New sessions") {
+            SettingsContentCard {
+                SettingsContentRow(
+                    title: "Starting folder",
+                    detail: "Used when a new window has no folder to inherit from the current terminal.",
+                    stacksControl: stacksControls
+                ) {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Button("Choose Folder…", action: chooseDirectory)
                             .controlSize(.small)
-                            .fixedSize()
+                        Text(selectedDirectoryPath)
+                            .font(.system(.subheadline))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                            .help(selectedDirectoryPath)
+                            .frame(maxWidth: 180, alignment: .trailing)
                     }
                 }
             }
+        }
 
-            SettingsContentSection(title: "Keyboard") {
-                SettingsContentCard {
-                    SettingsContentRow(title: "Use Option as Meta", detail: "Send Option as a terminal key instead of typing alternate characters.", stacksControl: stacksControls) {
-                        settingsSwitch("Use Option as Meta", isOn: $optionAsMeta)
-                    }
+        SettingsContentSection(title: "Windows") {
+            SettingsContentCard {
+                SettingsContentRow(title: "Open sidebar in new windows", detail: "Restored windows keep their own sidebar state.", stacksControl: stacksControls) {
+                    settingsSwitch("Open sidebar in new windows", isOn: $openSidebarInNewWindows)
                 }
             }
+        }
 
-        case .codeReview:
-            SettingsContentSection(title: "Files") {
-                SettingsContentCard {
-                    SettingsContentRow(title: "Expand files by default", detail: "Show each changed file’s details when opening a review.", stacksControl: stacksControls) {
-                        settingsSwitch("Expand files by default", isOn: $expandReviewFiles)
-                    }
+        SettingsContentSection(title: "Code review") {
+            SettingsContentCard {
+                SettingsContentRow(title: "Expand files by default", detail: "Show each changed file’s details when opening a review.", stacksControl: stacksControls) {
+                    settingsSwitch("Expand files by default", isOn: $expandReviewFiles)
                 }
             }
         }

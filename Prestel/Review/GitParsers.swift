@@ -341,6 +341,7 @@ enum UnifiedDiffParser {
                 index += 1
                 continue
             }
+            guard (line.first == "+" || oldRemaining > 0), (line.first == "-" || newRemaining > 0) else { throw ParseError.hunkCountMismatch }
             guard let first = line.first else {
                 // Empty context line with no prefix can appear; treat as context.
                 body.append(DiffLine(kind: .context, oldNumber: oldNumber, newNumber: newNumber, text: "", missingNewline: false))
@@ -419,6 +420,7 @@ enum UnifiedDiffParser {
                 count = parsed
             }
             if scanner.first == " " { scanner = scanner.dropFirst() }
+            guard start <= Int.max - count else { return nil }
             return (start, count)
         }
         guard let old = consumeRange("-"), let new = consumeRange("+") else { return nil }

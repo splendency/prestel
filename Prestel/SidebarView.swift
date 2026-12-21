@@ -51,13 +51,16 @@ struct SidebarView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: showsActivity)
         .scrollIndicators(.automatic)
         .softScrollBar(.top) {
-            SidebarSearchField(text: $model.searchText)
+            HStack(spacing: 8) {
+                SidebarSearchField(text: $model.searchText)
+                    .focused($focusedTarget, equals: .search)
+                ActivityToggle(model: model)
+            }
                 .frame(height: ShellMetrics.searchHeight)
                 .padding(.horizontal, ShellMetrics.sidebarInset)
                 .frame(width: width)
                 .padding(.top, ShellMetrics.searchTop)
                 .padding(.bottom, ShellMetrics.sidebarInset)
-                .focused($focusedTarget, equals: .search)
         }
         .softScrollBar(.bottom) {
             SidebarFooter(model: model, width: rowWidth)

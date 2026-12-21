@@ -2,7 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-// `settings` only decodes tabs saved before Settings became a window; the descriptor decoders drop them.
 enum TabKind: String, Codable { case terminal, settings }
 
 struct TabDescriptor: Codable, Equatable, Identifiable {
@@ -38,11 +37,11 @@ struct SpaceDescriptor: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
-        tabs = try container.decode([TabDescriptor].self, forKey: .tabs).filter { $0.kind == .terminal }
+        tabs = try container.decode([TabDescriptor].self, forKey: .tabs)
         selectedID = try container.decodeIfPresent(UUID.self, forKey: .selectedID)
         splits = try container.decodeIfPresent([SplitState].self, forKey: .splits) ?? []
         folders = try container.decodeIfPresent([TabFolder].self, forKey: .folders) ?? []
-        settledTabs = (try container.decodeIfPresent([TabDescriptor].self, forKey: .settledTabs) ?? []).filter { $0.kind == .terminal }
+        settledTabs = try container.decodeIfPresent([TabDescriptor].self, forKey: .settledTabs) ?? []
     }
 }
 
@@ -111,8 +110,8 @@ struct WindowDescriptor: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
-        tabs = try container.decode([TabDescriptor].self, forKey: .tabs).filter { $0.kind == .terminal }
-        archivedTabs = (try container.decodeIfPresent([TabDescriptor].self, forKey: .archivedTabs) ?? []).filter { $0.kind == .terminal }
+        tabs = try container.decode([TabDescriptor].self, forKey: .tabs)
+        archivedTabs = try container.decodeIfPresent([TabDescriptor].self, forKey: .archivedTabs) ?? []
         selectedID = try container.decodeIfPresent(UUID.self, forKey: .selectedID)
         sidebarVisible = try container.decode(Bool.self, forKey: .sidebarVisible)
         sidebarWidth = try container.decode(Double.self, forKey: .sidebarWidth)
@@ -279,6 +278,8 @@ final class TerminalModel: ObservableObject {
         id = UUID()
         spaces = [SpaceSummary(id: activeSpaceID, name: Self.spaceName(number: 1))]
         sidebarVisible = Self.opensSidebarInNewWindows
+        var seen = Set<UUID>()
+        let adoptedTabs = adoptedTabs.filter { seen.insert($0.id).inserted }
         tabs = adoptedTabs
         for tab in adoptedTabs {
             subscriptions[tab.id] = tab.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -363,6 +364,12 @@ final class TerminalModel: ObservableObject {
         searchText = ""
         select(tab.id)
         return tab
+    }
+
+    func showSettings() {
+        if let existing = tabs.first(where: { $0.kind == .settings }) { select(existing.id) }
+        else { select(append(TabDescriptor(kind: .settings, title: "Settings")).id) }
+        searchText = ""
     }
 
     @discardableResult
@@ -706,9 +713,8 @@ final class TerminalModel: ObservableObject {
 
     /// Batch adoption preserves the source block's order and selection.
     func adopt(_ adoptedTabs: [TerminalSession], at insertionIndex: Int, selecting activeID: UUID?) {
-        let adoptedTabs = adoptedTabs.filter { incoming in
-            !tabs.contains(where: { $0.id == incoming.id })
-        }
+        var seen = Set(allSessions.map(\.id))
+        let adoptedTabs = adoptedTabs.filter { seen.insert($0.id).inserted }
         guard !adoptedTabs.isEmpty else { return }
         let index = min(max(insertionIndex, 0), tabs.count)
         tabs.insert(contentsOf: adoptedTabs, at: index)

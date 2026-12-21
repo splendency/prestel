@@ -2,33 +2,13 @@ import AppKit
 import Sparkle
 import SwiftUI
 
-struct SymbolPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        PressLabel(configuration: configuration)
-    }
-
-    private struct PressLabel: View {
-        let configuration: ButtonStyleConfiguration
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @State private var bounce = 0
-
-        var body: some View {
-            configuration.label
-                .symbolEffect(.bounce.down, options: .nonRepeating, value: bounce)
-                .onChange(of: configuration.isPressed) { _, pressed in
-                    if pressed && !reduceMotion { bounce &+= 1 }
-                }
-        }
-    }
-}
-
 struct PrestelCommands: Commands {
     @ObservedObject var app: AppDelegate
     var body: some Commands {
         let _ = app.commandRevision
         let window = app.keyController
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { SettingsWindowController.shared.show() }.keyboardShortcut(",")
+            Button("Settings…") { app.openSettingsTab() }.keyboardShortcut(",")
         }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { app.updaterController.checkForUpdates(nil) }
@@ -39,6 +19,8 @@ struct PrestelCommands: Commands {
             Button("New Tab") {
                 if let window = app.keyController { window.newTab(nil) } else { app.newTab(nil) }
             }.keyboardShortcut("t")
+            Button("Rename Tab…") { app.keyController?.requestRenameTab() }
+                .disabled(window?.model.selectedTab == nil)
             Button("Open Folder…") { app.openFolder(nil) }.keyboardShortcut("o")
             Button("Reopen Closed Tab") { app.keyController?.reopenClosedTab(nil) }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
@@ -251,11 +233,34 @@ private struct ChromeGlass: ViewModifier {
     }
 }
 
+/// A soft fill under a borderless control while the pointer is over it.
+/// Apply it inside a button's label so it reads the button's enabled state.
+private struct HoverFill<S: Shape>: ViewModifier {
+    var shape: S
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                shape
+                    .fill(Color.primary.opacity(isHovered && isEnabled ? 0.08 : 0))
+            }
+            .onHover { hovering in
+                withAnimation(hovering ? nil : .easeOut(duration: TabCloseMetrics.fadeDuration)) { isHovered = hovering }
+            }
+    }
+}
+
 extension View {
     /// `interactive` gives header buttons the system glass press response.
     /// Don't put interactive glass inside a `ViewThatFits`: it can lose its press
     /// (the Code Review bar did). Measure the width and pick the layout instead.
     func chromeGlass(interactive: Bool = false) -> some View {
         modifier(ChromeGlass(interactive: interactive))
+    }
+
+    func hoverFill<S: Shape>(_ shape: S) -> some View {
+        modifier(HoverFill(shape: shape))
     }
 }

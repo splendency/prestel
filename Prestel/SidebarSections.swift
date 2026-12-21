@@ -1402,7 +1402,7 @@ private struct SettledCheckGlyph: View {
     var body: some View {
         if let action {
             Button(action: action) { image(hovering: isHovering) }
-                .buttonStyle(SymbolPressStyle())
+                .buttonStyle(.plain)
                 .onHover { hovering in
                     withAnimation(.easeOut(duration: 0.1)) { isHovering = hovering }
                 }
@@ -1435,9 +1435,10 @@ private struct ActivityRowActionButton: View {
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(color.opacity(SidebarIconStyle.opacity))
                 .frame(width: TabCloseMetrics.side, height: TabCloseMetrics.side)
+                .hoverFill(RoundedRectangle(cornerRadius: TabCloseMetrics.cornerRadius, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: TabCloseMetrics.cornerRadius, style: .continuous))
         }
-        .buttonStyle(SymbolPressStyle())
+        .buttonStyle(.plain)
         .focusable(false)
         .help(help)
         .accessibilityLabel(accessibilityLabel)

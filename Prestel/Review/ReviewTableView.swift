@@ -107,7 +107,7 @@ struct ReviewFileHeaderRow: View {
             .frame(height: ReviewFileStickyMetrics.headerHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(SymbolPressStyle())
+        .buttonStyle(.plain)
         .help(pathHelp)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(expanded ? "expanded" : "collapsed")
@@ -121,7 +121,7 @@ struct ReviewFileHeaderRow: View {
                     .contentShape(Rectangle())
             }
             .menuStyle(.button)
-            .buttonStyle(SymbolPressStyle())
+            .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .focused($isMenuFocused)
             .opacity(hovered || isMenuFocused ? 1 : 0.01)

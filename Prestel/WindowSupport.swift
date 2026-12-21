@@ -108,6 +108,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
     private var reviewUpdates: AnyCancellable?
     private var directoryUpdates: AnyCancellable?
     private var pendingRefresh = false
+    private var isClosed = false
     private var savedForQuit: WindowDescriptor?
     private var keyMonitor: Any?
     private var modifierMonitor: Any?
@@ -163,10 +164,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         updates = model.objectWillChange.sink { [weak self] in self?.scheduleRefresh() }
         selectionUpdates = model.$selectedID.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async {
-                self?.refresh()
-                self?.focusTerminal()
-                self?.bindReviewDirectory()
-                self?.syncReview(preserveFocus: true)
+                guard let self, !self.isClosed else { return }
+                self.refresh()
+                self.focusTerminal()
+                self.bindReviewDirectory()
+                self.syncReview(preserveFocus: true)
             }
         }
         sidebarUpdates = model.$sidebarVisible.dropFirst().sink { [weak self] visible in
@@ -262,6 +264,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         }
     }
     func refresh() {
+        guard !isClosed else { return }
         for tab in model.tabs { tab.start() }
         model.selectedTab?.start()
         let tab = model.selectedTab
@@ -277,6 +280,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
     /// becoming key or SwiftUI is still attaching the surface (app launch).
     /// Never steals focus from an active text field (sidebar search, Settings).
     private func focusTerminal(retries: Int) {
+        guard !isClosed else { return }
         guard let window, let surface = model.selectedTab?.surface else { return }
         // An NSText field editor means the user is typing in search/Settings.
         if window.firstResponder is NSText { return }
@@ -428,17 +432,27 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         }
     }
     func requestRenameSpace(_ id: UUID) {
-        guard let space = model.spaces.first(where: { $0.id == id }) else { return }
+        guard let space = model.spaces.first(where: { $0.id == id }),
+              let name = promptForName("Rename Space", current: space.name) else { return }
+        model.renameSpace(id, to: name)
+    }
+    func requestRenameTab() {
+        guard let tab = model.selectedTab,
+              let name = promptForName("Rename Tab", current: tab.displayTitle) else { return }
+        model.renameTab(tab.id, to: name)
+    }
+    private func promptForName(_ title: String, current: String) -> String? {
         let alert = NSAlert()
-        alert.messageText = "Rename Space"
-        let field = NSTextField(string: space.name)
+        alert.messageText = title
+        let field = NSTextField(string: current)
         field.frame = NSRect(x: 0, y: 0, width: 240, height: 22)
         alert.accessoryView = field
         alert.addButton(withTitle: "Rename")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        model.renameSpace(id, to: field.stringValue)
+        DispatchQueue.main.async { field.selectText(nil) }
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return field.stringValue
     }
     func requestCloseSpace(_ id: UUID) {
         guard model.spaces.count > 1 else { return }
@@ -494,6 +508,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         CloseConfirmation.confirm(tabs: model.allSessions.filter(\.hasActiveJobs), action: "Close Window")
     }
     func windowWillClose(_ notification: Notification) {
+        guard !isClosed else { return }
+        isClosed = true
+        window?.delegate = nil
         updates = nil
         selectionUpdates = nil
         sidebarUpdates = nil
@@ -545,7 +562,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, NSMe
         // the first tab on "Loading repository changes…" until a later tab
         // change rebuilt the panel.
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isClosed else { return }
             self.review.bind(visible: self.model.reviewVisible, windowID: self.model.id, session: self.model.selectedTab)
             if !self.model.reviewVisible, !preserveFocus {
                 self.focusTerminal()
@@ -806,6 +823,7 @@ struct TerminalToolbarHeader: View {
     }
 
     private var subtitle: String {
+        guard session.kind != .settings else { return "Preferences" }
         let shell = URL(fileURLWithPath: ShellConfiguration.loginShell).lastPathComponent
         return "\(shell) — \(ShellConfiguration.displayDirectory(session.directory))"
     }

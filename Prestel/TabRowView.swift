@@ -24,11 +24,7 @@ enum TabCloseMetrics {
 /// Painted inside the tab hit view. `hitTest` returns nil so the row keeps the click.
 final class TabCloseChromeView: NSView {
     var isPressed = false {
-        didSet {
-            guard isPressed, isPressed != oldValue,
-                  !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-            imageView.addSymbolEffect(.bounce.down, options: .nonRepeating, animated: true)
-        }
+        didSet { imageView.alphaValue = isPressed ? 0.55 : 1 }
     }
     var onPress: (() -> Void)?
 

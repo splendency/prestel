@@ -1398,6 +1398,24 @@ struct PrestelTests {
         #expect(model.orderedDraggedTabIDs(grabbed: third) == [third])
     }
 
+    @Test func returningTabDragActivatesTheHighlightedTab() throws {
+        let app = try #require(AppDelegate.current)
+        let controller = app.createWindow(show: false)
+        let model = controller.model
+        let coordinator = TabDragCoordinator.shared
+        defer { coordinator.resetForTests(); controller.window?.close() }
+        let first = try #require(model.selectedTab)
+        let second = model.newTab()
+        model.prepareSelectionForDrag(first.id)
+        #expect(model.selectedID == second.id)
+        coordinator.begin(payload: TabDragPayload(dragID: UUID(), tabID: first.id, sourceWindowID: model.id), at: .zero, session: nil)
+        coordinator.markCancelled()
+        coordinator.finish(at: .zero)
+        #expect(model.selectedTab === first)
+        #expect(model.selectedTabIDs == [first.id])
+        #expect(model.tabs.map(\.id) == [first.id, second.id])
+    }
+
     @Test func batchTabTransferPreservesOrderSessionsAndSelection() {
         let source = TerminalModel()
         let destination = TerminalModel()
@@ -1475,6 +1493,30 @@ struct PrestelTests {
         #expect(adopted.tabs[0] === tab)
         #expect(adopted.selectedID == tab.id)
         #expect(tab.state != .closed)
+    }
+
+    @Test func adoptingInitDeduplicatesRepeatedSessions() {
+        let first = TerminalSession(descriptor: TabDescriptor())
+        let second = TerminalSession(descriptor: TabDescriptor())
+        let third = TerminalSession(descriptor: TabDescriptor())
+        let adopted = TerminalModel(adopting: [first, second, first, third, second], selectedID: third.id)
+        #expect(adopted.tabs.map(\.id) == [first.id, second.id, third.id])
+        #expect(adopted.tabs[0] === first)
+        #expect(adopted.tabs[1] === second)
+        #expect(adopted.tabs[2] === third)
+        #expect(adopted.selectedID == third.id)
+        _ = adopted.sidebarSections
+    }
+
+    @Test func adoptDeduplicatesRepeatedIncomingSessions() throws {
+        let model = TerminalModel()
+        let owned = try #require(model.selectedTab)
+        let first = TerminalSession(descriptor: TabDescriptor())
+        let second = TerminalSession(descriptor: TabDescriptor())
+        model.adopt([owned, first, second, first], at: 0, selecting: second.id)
+        #expect(model.tabs.map(\.id) == [first.id, second.id, owned.id])
+        #expect(model.selectedID == second.id)
+        _ = model.sidebarSections
     }
 
     @Test func filteredInsertionMapsOntoCanonicalOrder() {
@@ -2438,6 +2480,18 @@ struct PrestelTests {
         model.sidebarVisible = false
         #expect(window.firstResponder === model.selectedTab?.surface)
         #expect(!box.textView.isEditingMode)
+    }
+
+    @Test func duplicateRestorationReturnsTheExistingController() throws {
+        let app = try #require(AppDelegate.current)
+        let source = TerminalModel()
+        let descriptor = source.descriptor
+        let controller = app.createWindow(restoration: descriptor, show: false)
+        let window = try #require(controller.window)
+        #expect(app.createWindow(restoration: descriptor, show: false) === controller)
+        window.close()
+        #expect(window.delegate == nil)
+        #expect(app.controllers[descriptor.id] == nil)
     }
 
     @Test func crossWindowDragMoveKeepsSurfaceHosted() async throws {

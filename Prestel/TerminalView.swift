@@ -434,7 +434,8 @@ final class PrestelView: SwiftTerm.TerminalView {
     func refreshColorsForCurrentAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             nativeForegroundColor = NSColor.textColor.usingColorSpace(.deviceRGB) ?? .textColor
-            nativeBackgroundColor = NSColor.textBackgroundColor.usingColorSpace(.deviceRGB) ?? .textBackgroundColor
+            let background = InterfaceMaterial.current == .solid ? AppColors.solidCard : NSColor.textBackgroundColor
+            nativeBackgroundColor = background.usingColorSpace(.deviceRGB) ?? background
             backgroundOpacity = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 0
         }
     }
@@ -637,7 +638,10 @@ struct TerminalPane: View {
 
     var body: some View {
         Group {
-            if let surface = session.surface {
+            if session.kind == .settings {
+                PrestelSettingsView()
+                    .simultaneousGesture(TapGesture().onEnded { onFocus() })
+            } else if let surface = session.surface {
                 TerminalDirectHost(surface: surface, isFocused: isFocused, onFocus: onFocus)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 12)

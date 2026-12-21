@@ -329,9 +329,15 @@ final class TabDragCoordinator: ObservableObject {
         let destination = cancelled ? nil : self.destination
         let moving = payload
         cleanupDragState()
-        if returning { return }
         guard let moving else { return }
-        commit(moving, destination: destination, screenPoint: screenPoint)
+        if !returning {
+            commit(moving, destination: destination, screenPoint: screenPoint)
+        }
+        if moving.folderID == nil,
+           let model = AppDelegate.current?.controllers[moving.sourceWindowID]?.model,
+           model.selectedTabIDs == [moving.tabID], model.selectedID != moving.tabID {
+            model.select(moving.tabID)
+        }
     }
 
     func resetForTests() {

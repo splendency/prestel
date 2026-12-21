@@ -36,7 +36,11 @@ private struct SidebarBottomBar: View {
     var body: some View {
         ZStack {
             HStack(spacing: 0) {
-                ActivityToggle(model: model)
+                FooterIconButton(symbol: "pencil", help: "Rename Tab") {
+                    AppDelegate.current?.controllers[model.id]?.requestRenameTab()
+                }
+                .disabled(model.selectedTab == nil)
+                .accessibilityIdentifier("sidebar-rename-tab")
                 Spacer(minLength: 0)
                 NewTabButton { model.newTab() }
             }
@@ -50,23 +54,18 @@ private struct SidebarBottomBar: View {
 private struct FooterIconButton: View {
     let symbol: String
     let help: String
-    var isOn = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .regular))
-                .foregroundStyle(isOn ? Color.accentColor : SidebarIconStyle.color)
+                .foregroundStyle(SidebarIconStyle.color)
                 .frame(width: FooterMetrics.iconSide, height: FooterMetrics.iconSide)
-                .background {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isOn ? Color.accentColor.opacity(0.16) : Color.clear)
-                        .animation(.easeInOut(duration: 0.16), value: isOn)
-                }
+                .hoverFill(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .buttonStyle(SymbolPressStyle())
+        .buttonStyle(.plain)
         .focusable(false)
         .help(help)
         .accessibilityLabel(help)
@@ -76,19 +75,30 @@ private struct FooterIconButton: View {
 // MARK: - Activity
 
 /// Switches the sidebar between the tab list and the activity layout.
-private struct ActivityToggle: View {
+/// Sits beside the search field and shares its height and resting fill.
+struct ActivityToggle: View {
     @ObservedObject var model: TerminalModel
     @AppStorage(SidebarDefaults.activityView) private var isOn = false
 
     var body: some View {
         let count = model.activity.count
-        FooterIconButton(
-            symbol: "bell",
-            help: (isOn ? "Turn Off Activity View" : "Turn On Activity View") + " (⌥⌘U)",
-            isOn: isOn
-        ) {
+        Button {
             isOn.toggle()
+        } label: {
+            Image(systemName: isOn ? "bell.fill" : "bell")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: ShellMetrics.searchHeight, height: ShellMetrics.searchHeight)
+                .background {
+                    Circle().fill(isOn ? AnyShapeStyle(Color.accentColor.opacity(0.16)) : AnyShapeStyle(.quaternary))
+                }
+                .contentShape(Circle())
+                .animation(.easeInOut(duration: 0.16), value: isOn)
         }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .help((isOn ? "Turn Off Activity View" : "Turn On Activity View") + " (⌥⌘U)")
         .overlay(alignment: .topTrailing) {
             if count > 0, !isOn {
                 Circle()
@@ -140,11 +150,13 @@ private struct SpaceMenu: View {
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(SidebarIconStyle.color)
             }
-            .frame(height: FooterMetrics.barHeight)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 10)
+            .frame(height: FooterMetrics.iconSide)
+            .hoverFill(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .menuStyle(.button)
-        .buttonStyle(SymbolPressStyle())
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize(horizontal: false, vertical: true)
         .focusable(false)

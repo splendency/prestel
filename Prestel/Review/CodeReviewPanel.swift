@@ -219,6 +219,7 @@ struct CodeReviewPanel: View {
                 .help(snapshot.revision.key.worktreeRoot)
             HStack(spacing: 5) {
                 BranchPopUp(model: model, revision: snapshot.revision, title: branchLabel(snapshot))
+                    .padding(.leading, -8)
                 if !isCleanStatus {
                     Text("·")
                         .foregroundStyle(.tertiary)
@@ -452,7 +453,7 @@ private struct BranchPopUp: View {
     @State private var branches: [BranchSummary] = []
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             if revision.isDetached {
                 Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
             } else {
@@ -463,24 +464,23 @@ private struct BranchPopUp: View {
             Text(title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .frame(height: 1)
-                        .offset(y: -1)
-                        .opacity(hovered || isPresented ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.14), value: hovered || isPresented)
-                }
         }
         .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .frame(height: 22)
+        .background {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.primary.opacity(hovered || isPresented ? 0.08 : 0))
+        }
         .contentShape(Rectangle())
         .overlay { MouseDownView { _ in toggle() } }
         .onHover { hovering in
-            hovered = hovering
+            withAnimation(hovering ? nil : .easeOut(duration: TabCloseMetrics.fadeDuration)) { hovered = hovering }
             if hovering { loadBranches() }
         }
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             BranchPicker(branches: branches, current: revision.isDetached ? nil : revision.branchName) { name in
-                isPresented = false
+                withAnimation(.easeOut(duration: TabCloseMetrics.fadeDuration)) { isPresented = false }
                 model.switchBranch(to: name)
             }
         }
@@ -496,7 +496,9 @@ private struct BranchPopUp: View {
     private func toggle() {
         // A click on the label while open first dismisses the popover; don't reopen it.
         guard Date.now.timeIntervalSince(dismissedAt) > 0.3 else { return }
-        isPresented.toggle()
+        withAnimation(isPresented ? .easeOut(duration: TabCloseMetrics.fadeDuration) : nil) {
+            isPresented.toggle()
+        }
         if isPresented { loadBranches() }
     }
 

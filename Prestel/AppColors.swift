@@ -116,6 +116,16 @@ enum AppColors {
         )
     }
 
+    // MARK: - Surfaces (solid interface material)
+
+    static var solidWindow: NSColor {
+        named("WindowPlateSolid", fallback: .windowBackgroundColor)
+    }
+
+    static var solidCard: NSColor {
+        named("BackgroundPrimary", fallback: .textBackgroundColor)
+    }
+
     // MARK: - Private
 
     private static func named(_ name: String, fallback: NSColor) -> NSColor {

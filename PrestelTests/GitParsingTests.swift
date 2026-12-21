@@ -99,6 +99,15 @@ struct GitParsingTests {
         }
     }
 
+    @Test func unifiedDiffRejectsHunkCountsThatOverflowLineNumbers() {
+        #expect(throws: UnifiedDiffParser.ParseError.malformed) {
+            try UnifiedDiffParser.parse(Data("@@ -\(Int.max) +1 @@\n-old\n+new\n".utf8))
+        }
+        #expect(throws: UnifiedDiffParser.ParseError.hunkCountMismatch) {
+            try UnifiedDiffParser.parse(Data("@@ -1 +\(Int.max),0 @@\n+new\n".utf8))
+        }
+    }
+
     @Test func unifiedDiffParsesOmittedHunkCounts() throws {
         let patch = """
         @@ -1 +1,2 @@
