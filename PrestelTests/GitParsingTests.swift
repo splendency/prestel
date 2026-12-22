@@ -300,6 +300,58 @@ struct GitParsingTests {
         #expect(unbornSnap.files.first?.kind == .untracked)
         #expect(try String(contentsOf: unbornRoot.appendingPathComponent("first.txt"), encoding: .utf8) == "hello\n")
     }
+
+    @Test func cancellingAsGitLaunchesStopsItWithoutCrashing() async throws {
+        let runner = GitProcessRunner()
+        let request = GitCommandRequest(directory: "/", arguments: ["-c", "alias.nap=!sleep 5", "nap"], timeout: .seconds(30), outputLimit: 4_096, treatDiffExitAsSuccess: false)
+        _ = try await runner.run(GitCommandRequest(directory: "/", arguments: ["--version"], timeout: .seconds(30), outputLimit: 4_096, treatDiffExitAsSuccess: false))
+        for step in 0..<50 {
+            let start = ContinuousClock.now
+            let task = Task { try await runner.run(request) }
+            try await Task.sleep(for: .microseconds(step * 100))
+            task.cancel()
+            _ = await task.result
+            #expect(ContinuousClock.now - start < .seconds(2))
+        }
+    }
+
+    @Test func readingStatusNeverRunsTheRepositorysFsmonitor() async throws {
+        let root = try GitFixture.make()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let marker = root + "/.git/fsmonitor-ran"
+        let program = root + "/.git/fsmonitor.sh"
+        try "#!/bin/sh\ntouch '\(marker)'\n".write(toFile: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program)
+        try GitFixture.run(["config", "core.fsmonitor", program], in: root)
+        let service = GitRepositoryService()
+        let key = try #require(try await service.resolveRepository(directory: root))
+        _ = try await service.loadCatalog(for: key, generation: 1)
+        #expect(!FileManager.default.fileExists(atPath: marker))
+    }
+
+    @Test func loadingNeverRunsTheRepositorysFilterButCommittingDoes() async throws {
+        let root = try GitFixture.make()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let marker = root + "/.git/filter-ran"
+        try GitFixture.run(["config", "filter.probe.clean", "touch '\(marker)'; cat"], in: root)
+        try "* filter=probe\n".write(toFile: root + "/.git/info/attributes", atomically: true, encoding: .utf8)
+        let service = GitRepositoryService()
+        let key = try #require(try await service.resolveRepository(directory: root))
+        _ = try await service.loadCatalog(for: key, generation: 1)
+        #expect(!FileManager.default.fileExists(atPath: marker))
+        _ = try await service.commit(in: key, paths: ["unstaged.txt"], message: "filtered", push: false)
+        #expect(FileManager.default.fileExists(atPath: marker))
+    }
+
+    @Test func filterOverridesBlankOnlyTheRepositorysOwnPrograms() throws {
+        func overrides(_ entries: [(scope: String, key: String, value: String)]) -> [String]? {
+            let data = Data(entries.map { "\($0.scope)\u{0}\($0.key)\n\($0.value)\u{0}" }.joined().utf8)
+            return GitFilterConfigParser.overrides(data)?.map(\.value)
+        }
+        #expect(overrides([("local", "filter.lfs.clean", "git-lfs clean -- %f")]) == [])
+        #expect(overrides([("global", "filter.x.clean", "mine"), ("local", "filter.x.clean", "theirs")]) == ["mine", "", "", "false"])
+        #expect(overrides([("global", "filter.lfs.clean", "mine"), ("local", "lfs.extension.z.clean", "theirs")]) == ["", "", "", "false"])
+    }
 }
 
 enum GitFixture {

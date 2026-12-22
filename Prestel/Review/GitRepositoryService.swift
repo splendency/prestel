@@ -55,23 +55,23 @@ actor GitRepositoryService: GitReviewServicing {
     }
 
     func loadCatalog(for key: RepositoryKey, generation: UInt64) async throws -> ReviewSnapshot {
+        let environment = try await inspectionEnvironment(directory: key.worktreeRoot)
         async let statusRequest = git(
             directory: key.worktreeRoot,
             arguments: [
                 "--no-optional-locks", "-C", key.worktreeRoot,
                 "-c", "color.ui=never",
-                "-c", "core.fsmonitor=",
                 "-c", "core.useBuiltinFSMonitor=false",
-                "-c", "diff.autoRefreshIndex=false",
                 "status", "--porcelain=v2", "-z", "--branch",
                 "--untracked-files=all", "--no-ahead-behind",
-                "--ignore-submodules=none", "--find-renames"
+                "--ignore-submodules=dirty", "--find-renames"
             ],
             timeout: ReviewBudgets.operationTimeout,
-            limit: ReviewBudgets.statusOutputBytes
+            limit: ReviewBudgets.statusOutputBytes,
+            environment: environment
         )
-        async let stagedRequest = numstat(root: key.worktreeRoot, staged: true)
-        async let unstagedRequest = numstat(root: key.worktreeRoot, staged: false)
+        async let stagedRequest = numstat(root: key.worktreeRoot, staged: true, environment: environment)
+        async let unstagedRequest = numstat(root: key.worktreeRoot, staged: false, environment: environment)
         let statusData = try await statusRequest
         let stagedStats = try await stagedRequest
         let unstagedStats = try await unstagedRequest
@@ -231,10 +231,10 @@ actor GitRepositoryService: GitReviewServicing {
         var arguments = [
             "--no-optional-locks", "-C", key.worktreeRoot,
             "-c", "color.ui=never",
-            "-c", "core.fsmonitor=",
             "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-prefix",
-            "-U\(ReviewBudgets.contextLines)", "--find-renames"
+            "-U\(ReviewBudgets.contextLines)", "--find-renames", "--ignore-submodules=dirty", "--submodule=short"
         ]
+        let environment = try await inspectionEnvironment(directory: key.worktreeRoot)
         switch comparison.kind {
         case .staged:
             arguments.append("--cached")
@@ -247,7 +247,8 @@ actor GitRepositoryService: GitReviewServicing {
                 arguments: arguments,
                 timeout: ReviewBudgets.operationTimeout,
                 limit: ReviewBudgets.explicitPatchBytes,
-                treatDiffExitAsSuccess: true
+                treatDiffExitAsSuccess: true,
+                environment: environment
             )
             return try UnifiedDiffParser.parse(result.stdout)
         case .conflict:
@@ -263,7 +264,8 @@ actor GitRepositoryService: GitReviewServicing {
             arguments: arguments,
             timeout: ReviewBudgets.operationTimeout,
             limit: ReviewBudgets.explicitPatchBytes,
-            treatDiffExitAsSuccess: true
+            treatDiffExitAsSuccess: true,
+            environment: environment
         )
         return try UnifiedDiffParser.parse(result.stdout)
     }
@@ -296,7 +298,8 @@ actor GitRepositoryService: GitReviewServicing {
             directory: root,
             arguments: ["--no-optional-locks", "-C", root, "cat-file", "-p", oid],
             timeout: ReviewBudgets.operationTimeout,
-            limit: ReviewBudgets.sourceSnapshotBytes + 1
+            limit: ReviewBudgets.sourceSnapshotBytes + 1,
+            environment: try await inspectionEnvironment(directory: root)
         )
         let snapshot = Self.snapshot(identity: "blob:\(oid)", data: result.stdout)
         cache.store(snapshot)
@@ -363,11 +366,11 @@ actor GitRepositoryService: GitReviewServicing {
         )
     }
 
-    private func numstat(root: String, staged: Bool) async throws -> [GitNumstatParser.Record] {
+    private func numstat(root: String, staged: Bool, environment: [String: String]) async throws -> [GitNumstatParser.Record] {
         var arguments = [
             "--no-optional-locks", "-C", root,
             "-c", "color.ui=never",
-            "diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv", "--find-renames"
+            "diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv", "--find-renames", "--ignore-submodules=dirty"
         ]
         if staged { arguments.append("--cached") }
         let result = try await git(
@@ -375,9 +378,40 @@ actor GitRepositoryService: GitReviewServicing {
             arguments: arguments,
             timeout: ReviewBudgets.operationTimeout,
             limit: ReviewBudgets.statusOutputBytes,
-            treatDiffExitAsSuccess: true
+            treatDiffExitAsSuccess: true,
+            environment: environment
         )
         return GitNumstatParser.parse(result.stdout)
+    }
+
+    /// For commands that only look at a repository: nothing its own config names may run.
+    /// Commands the user asks for (add, commit, switch, push) run without it, as in Terminal.
+    private func inspectionEnvironment(directory: String) async throws -> [String: String] {
+        var configuration = Data()
+        do {
+            configuration = try await git(
+                directory: directory,
+                arguments: ["config", "--show-scope", "--includes", "-z", "--get-regexp", #"^(filter|lfs\.extension)\."#],
+                timeout: ReviewBudgets.discoveryTimeout,
+                limit: 256 * 1024
+            ).stdout
+        } catch GitRunnerError.failed(let status, _) where status == 1 {
+        }
+        guard let filters = GitFilterConfigParser.overrides(configuration) else {
+            throw GitRunnerError.failed(status: 1, stderr: "This repository's Git config has a filter name Prestel cannot read.")
+        }
+        let settings = [
+            (key: "core.hooksPath", value: "/dev/null"),
+            (key: "diff.autoRefreshIndex", value: "false"),
+            (key: "log.showSignature", value: "false")
+        ] + filters
+        // A partial clone would otherwise fetch on demand, through a program the repository can name.
+        var environment = ["GIT_ALLOW_PROTOCOL": "none", "GIT_CONFIG_COUNT": String(settings.count)]
+        for (index, setting) in settings.enumerated() {
+            environment["GIT_CONFIG_KEY_\(index)"] = setting.key
+            environment["GIT_CONFIG_VALUE_\(index)"] = setting.value
+        }
+        return environment
     }
 
     private func git(
@@ -385,7 +419,8 @@ actor GitRepositoryService: GitReviewServicing {
         arguments: [String],
         timeout: Duration,
         limit: Int,
-        treatDiffExitAsSuccess: Bool = false
+        treatDiffExitAsSuccess: Bool = false,
+        environment: [String: String] = [:]
     ) async throws -> GitCommandResult {
         try await runner.run(
             GitCommandRequest(
@@ -393,13 +428,14 @@ actor GitRepositoryService: GitReviewServicing {
                 arguments: arguments,
                 timeout: timeout,
                 outputLimit: limit,
-                treatDiffExitAsSuccess: treatDiffExitAsSuccess
+                treatDiffExitAsSuccess: treatDiffExitAsSuccess,
+                environment: environment
             )
         )
     }
 
-    private func pathOutput(directory: String, arguments: [String]) async throws -> String {
-        let result = try await git(directory: directory, arguments: arguments, timeout: ReviewBudgets.discoveryTimeout, limit: 64 * 1024)
+    private func pathOutput(directory: String, arguments: [String], environment: [String: String] = [:]) async throws -> String {
+        let result = try await git(directory: directory, arguments: arguments, timeout: ReviewBudgets.discoveryTimeout, limit: 64 * 1024, environment: environment)
         var text = text(result.stdout)
         if text.hasSuffix("\n") { text.removeLast() }
         if text.hasSuffix("\r") { text.removeLast() }
@@ -463,7 +499,8 @@ actor GitRepositoryService: GitReviewServicing {
             arguments: [
                 "-C", key.worktreeRoot, "for-each-ref", "--sort=-committerdate",
                 "--format=%(refname:short)%00%(authorname)%00%(committerdate:unix)", "refs/heads"
-            ]
+            ],
+            environment: try await inspectionEnvironment(directory: key.worktreeRoot)
         )
         return Self.branchSummaries(output)
     }
@@ -655,13 +692,14 @@ actor GitRepositoryService: GitReviewServicing {
         var start = 0
         while start < paths.count {
             let end = min(start + 100, paths.count)
-            var arguments = ["-C", root, "diff", "--cached", "--name-only", "-z", "--no-renames", "--"]
+            var arguments = ["-C", root, "diff", "--cached", "--name-only", "-z", "--no-renames", "--ignore-submodules=dirty", "--"]
             arguments.append(contentsOf: paths[start..<end])
             let result = try await git(
                 directory: root,
                 arguments: arguments,
                 timeout: ReviewBudgets.commitTimeout,
-                limit: 1024 * 1024
+                limit: 1024 * 1024,
+                environment: try await inspectionEnvironment(directory: root)
             )
             staged.formUnion(text(result.stdout).split(separator: "\u{0}").map(String.init))
             start = end
@@ -732,7 +770,8 @@ actor GitRepositoryService: GitReviewServicing {
                 directory: root,
                 arguments: ["log", "-12", "--format=%s"],
                 timeout: ReviewBudgets.discoveryTimeout,
-                limit: 16 * 1024
+                limit: 16 * 1024,
+                environment: try await inspectionEnvironment(directory: root)
             )
             let newest = text(result.stdout)
                 .split(whereSeparator: \.isNewline)
@@ -789,7 +828,7 @@ actor GitRepositoryService: GitReviewServicing {
             "-c", "color.ui=never",
             "-c", "diff.default.xfuncname=\(Self.diffFunctionPattern)",
             "diff", "--no-ext-diff", "--no-textconv", "--no-color",
-            "-U1", "--find-renames"
+            "-U1", "--find-renames", "--ignore-submodules=dirty", "--submodule=short"
         ]
         arguments.append(contentsOf: extra)
         arguments.append("--")
@@ -799,7 +838,8 @@ actor GitRepositoryService: GitReviewServicing {
             arguments: arguments,
             timeout: ReviewBudgets.operationTimeout,
             limit: ReviewBudgets.commitDiffBytes,
-            treatDiffExitAsSuccess: true
+            treatDiffExitAsSuccess: true,
+            environment: try await inspectionEnvironment(directory: root)
         )
         return text(result.stdout)
     }

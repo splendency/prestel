@@ -425,6 +425,7 @@ struct GitCommandRequest: Sendable {
     var timeout: Duration
     var outputLimit: Int
     var treatDiffExitAsSuccess: Bool
+    var environment: [String: String] = [:]
 }
 
 struct GitCommandResult: Sendable {

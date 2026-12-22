@@ -3,6 +3,7 @@ import Foundation
 
 final class GitProcessRunner: GitCommandExecuting, @unchecked Sendable {
     static let shared = GitProcessRunner()
+    private static let loginPath = Task.detached(priority: .userInitiated) { readLoginShellPath() }
 
     private let lock = NSLock()
     private var inFlight = 0
@@ -14,10 +15,11 @@ final class GitProcessRunner: GitCommandExecuting, @unchecked Sendable {
     func run(_ request: GitCommandRequest) async throws -> GitCommandResult {
         try Task.checkCancellation()
         let executable = try resolvedGit()
+        let searchPath = await Self.loginPath.value
         try await acquireSlot()
         defer { releaseSlot() }
         try Task.checkCancellation()
-        return try await execute(request, executable: executable)
+        return try await execute(request, executable: executable, searchPath: searchPath)
     }
 
     func resolvedGit() throws -> String {
@@ -81,11 +83,11 @@ final class GitProcessRunner: GitCommandExecuting, @unchecked Sendable {
         waiter.resume()
     }
 
-    private func execute(_ request: GitCommandRequest, executable: String) async throws -> GitCommandResult {
+    private func execute(_ request: GitCommandRequest, executable: String, searchPath: String) async throws -> GitCommandResult {
         try await withTaskCancellationHandler {
             try await withThrowingTaskGroup(of: GitCommandResult.self) { group in
                 group.addTask {
-                    try self.syncRun(request, executable: executable)
+                    try self.syncRun(request, executable: executable, searchPath: searchPath)
                 }
                 group.addTask {
                     try await Task.sleep(for: request.timeout)
@@ -96,8 +98,8 @@ final class GitProcessRunner: GitCommandExecuting, @unchecked Sendable {
                     group.cancelAll()
                     return result
                 } catch {
-                    self.cancel(request.identifier)
                     group.cancelAll()
+                    self.cancel(request.identifier)
                     throw error
                 }
             }
@@ -106,26 +108,19 @@ final class GitProcessRunner: GitCommandExecuting, @unchecked Sendable {
         }
     }
 
-    private func syncRun(_ request: GitCommandRequest, executable: String) throws -> GitCommandResult {
+    private func syncRun(_ request: GitCommandRequest, executable: String, searchPath: String) throws -> GitCommandResult {
         if Task.isCancelled { throw GitRunnerError.cancelled }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = request.arguments
+        // A repository's own config can name a program here, and reading its status would run it.
+        process.arguments = ["-c", "core.fsmonitor="] + request.arguments
         process.currentDirectoryURL = URL(fileURLWithPath: request.directory, isDirectory: true)
-        process.environment = Self.environment()
+        process.environment = Self.environment(searchPath: searchPath).merging(request.environment) { $1 }
         process.standardInput = FileHandle.nullDevice
         let stdout = Pipe()
         let stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
-        lock.lock()
-        processes[request.identifier] = process
-        lock.unlock()
-        defer {
-            lock.lock()
-            processes[request.identifier] = nil
-            lock.unlock()
-        }
         do {
             try process.run()
         } catch {
@@ -134,6 +129,16 @@ final class GitProcessRunner: GitCommandExecuting, @unchecked Sendable {
         if process.processIdentifier > 0 {
             _ = setpgid(process.processIdentifier, process.processIdentifier)
         }
+        // Register only a launched process: terminate() raises on any other.
+        lock.lock()
+        processes[request.identifier] = process
+        lock.unlock()
+        defer {
+            lock.lock()
+            processes[request.identifier] = nil
+            lock.unlock()
+        }
+        if Task.isCancelled { cancel(request.identifier) }
         let stdoutData: Data
         let stderrData: Data
         do {
@@ -260,11 +265,40 @@ final class GitProcessRunner: GitCommandExecuting, @unchecked Sendable {
         let parts = digits.split(separator: ".").compactMap { Int($0) }
         guard let major = parts.first else { return false }
         let minor = parts.count > 1 ? parts[1] : 0
-        return major > 2 || (major == 2 && minor >= 17)
+        // Older Git ignores GIT_CONFIG_COUNT, which would let a repository's programs run.
+        return major > 2 || (major == 2 && minor >= 31)
     }
 
-    static func environment() -> [String: String] {
+    /// Apps opened from Finder get only the system PATH, so hooks and filters such
+    /// as git-lfs would not be found.
+    private static func readLoginShellPath() -> String {
+        let inherited = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        let fallback = inherited + ":/opt/homebrew/bin:/usr/local/bin"
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("prestel-path-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: output.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: output) else { return fallback }
+        defer { try? FileManager.default.removeItem(at: output) }
+        let marker = "__PRESTEL_PATH__"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ShellConfiguration.loginShell)
+        process.arguments = ["-ilc", "echo \(marker); /usr/bin/printenv PATH; echo \(marker)"]
+        process.standardInput = FileHandle.nullDevice
+        // A file, not a pipe: a background job started by an rc file can hold a pipe open.
+        process.standardOutput = handle
+        process.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        do { try process.run() } catch { return fallback }
+        if exited.wait(timeout: .now() + 5) == .timedOut { kill(process.processIdentifier, SIGKILL) }
+        let parts = ((try? String(contentsOf: output, encoding: .utf8)) ?? "").components(separatedBy: marker)
+        guard parts.count >= 3 else { return fallback }
+        let path = parts[parts.count - 2].trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.isEmpty ? fallback : path
+    }
+
+    static func environment(searchPath: String) -> [String: String] {
         var values = ProcessInfo.processInfo.environment
+        values["PATH"] = searchPath
         for key in [
             "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_PREFIX",

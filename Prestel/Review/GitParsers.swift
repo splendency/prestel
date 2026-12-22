@@ -264,6 +264,52 @@ enum GitNumstatParser {
     }
 }
 
+enum GitFilterConfigParser {
+    private static let stockLFSCommands: Set<String> = [
+        "git-lfs clean -- %f",
+        "git-lfs smudge -- %f",
+        "git-lfs smudge --skip -- %f",
+        "git-lfs filter-process",
+        "git-lfs filter-process --skip"
+    ]
+
+    /// Takes `git config --show-scope -z` output and returns the settings that keep
+    /// filters named by the repository's own config from running, leaving the user's
+    /// filters and stock git-lfs. Nil when a key cannot be passed back to Git intact.
+    static func overrides(_ data: Data) -> [(key: String, value: String)]? {
+        let fields = data.split(separator: 0, omittingEmptySubsequences: false)
+        let commands = ["clean", "smudge", "process"]
+        var userValues: [String: String] = [:]
+        var untrusted: Set<String> = []
+        var namesExtension = false
+        for index in stride(from: 0, to: fields.count - 1, by: 2) {
+            let scope = String(decoding: fields[index], as: UTF8.self)
+            let isRepository = scope == "local" || scope == "worktree"
+            let entry = fields[index + 1].split(separator: UInt8(ascii: "\n"), maxSplits: 1, omittingEmptySubsequences: false)
+            guard let key = String(data: Data(entry[0]), encoding: .utf8) else { return nil }
+            let value = entry.count > 1 ? String(decoding: entry[1], as: UTF8.self) : ""
+            if key.hasPrefix("lfs.extension.") {
+                namesExtension = namesExtension || isRepository
+                continue
+            }
+            guard let dot = key.lastIndex(of: "."), commands.contains(String(key[key.index(after: dot)...])) else { continue }
+            let filter = String(key[..<dot])
+            if !isRepository {
+                userValues[key] = value
+            } else if filter != "filter.lfs" || !stockLFSCommands.contains(value) {
+                untrusted.insert(filter)
+            }
+        }
+        // git-lfs runs the extensions itself, whoever defined the lfs filter.
+        if namesExtension { untrusted.insert("filter.lfs") }
+        return untrusted.sorted().flatMap { filter in
+            let restored = namesExtension && filter == "filter.lfs" ? [:] : userValues
+            return commands.map { (key: "\(filter).\($0)", value: restored["\(filter).\($0)"] ?? "") }
+                + [(key: "\(filter).required", value: "false")]
+        }
+    }
+}
+
 enum UnifiedDiffParser {
     enum ParseError: Error, Equatable {
         case malformed
