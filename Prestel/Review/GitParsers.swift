@@ -288,6 +288,8 @@ enum GitFilterConfigParser {
             let entry = fields[index + 1].split(separator: UInt8(ascii: "\n"), maxSplits: 1, omittingEmptySubsequences: false)
             guard let key = String(data: Data(entry[0]), encoding: .utf8) else { return nil }
             let value = entry.count > 1 ? String(decoding: entry[1], as: UTF8.self) : ""
+            // Process rewrites non-ASCII environment values and String folds them, so no override would match.
+            if isRepository && !key.utf8.allSatisfy({ $0 < 0x80 }) { return nil }
             if key.hasPrefix("lfs.extension.") {
                 namesExtension = namesExtension || isRepository
                 continue

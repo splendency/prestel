@@ -406,7 +406,12 @@ actor GitRepositoryService: GitReviewServicing {
             (key: "log.showSignature", value: "false")
         ] + filters
         // A partial clone would otherwise fetch on demand, through a program the repository can name.
-        var environment = ["GIT_ALLOW_PROTOCOL": "none", "GIT_CONFIG_COUNT": String(settings.count)]
+        // The repository picks its transport's name, so the one allowed name must be unguessable.
+        var environment = [
+            "GIT_ALLOW_PROTOCOL": "denied-\(UUID().uuidString)",
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_CONFIG_COUNT": String(settings.count)
+        ]
         for (index, setting) in settings.enumerated() {
             environment["GIT_CONFIG_KEY_\(index)"] = setting.key
             environment["GIT_CONFIG_VALUE_\(index)"] = setting.value

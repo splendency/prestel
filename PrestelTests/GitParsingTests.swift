@@ -343,12 +343,59 @@ struct GitParsingTests {
         #expect(FileManager.default.fileExists(atPath: marker))
     }
 
+    // Written to the config file directly: Process rewrites non-ASCII arguments.
+    @Test(arguments: ["caf\u{E9}", "x\u{600}"])
+    func filterNamesThatCannotBeOverriddenExactlyNeverRun(name: String) async throws {
+        let root = try GitFixture.make()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let marker = root + "/.git/filter-ran"
+        let config = try String(contentsOfFile: root + "/.git/config", encoding: .utf8)
+        try (config + "[filter \"\(name)\"]\n\tclean = \"touch '\(marker)'; cat\"\n")
+            .write(toFile: root + "/.git/config", atomically: true, encoding: .utf8)
+        try "* filter=\(name)\n".write(toFile: root + "/.git/info/attributes", atomically: true, encoding: .utf8)
+        let service = GitRepositoryService()
+        if let key = try? await service.resolveRepository(directory: root) {
+            _ = try? await service.loadCatalog(for: key, generation: 1)
+        }
+        #expect(!FileManager.default.fileExists(atPath: marker))
+    }
+
+    @Test func readingAPartialCloneNeverRunsATransportItNames() async throws {
+        let root = try GitFixture.make()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let marker = root + "/.git/transport-ran"
+        let blob = try GitFixture.output(["rev-parse", "HEAD:unstaged.txt"], in: root)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        try FileManager.default.removeItem(atPath: root + "/.git/objects/\(blob.prefix(2))/\(blob.dropFirst(2))")
+        for (key, value) in [
+            ("core.repositoryformatversion", "1"), ("extensions.partialclone", "origin"),
+            ("remote.origin.url", "none::x"), ("remote.origin.promisor", "true"),
+            ("alias.remote-none", "!touch '\(marker)'; false")
+        ] {
+            try GitFixture.run(["config", key, value], in: root)
+        }
+        let service = GitRepositoryService()
+        if let key = try? await service.resolveRepository(directory: root),
+           let catalog = try? await service.loadCatalog(for: key, generation: 1) {
+            for file in catalog.files {
+                for comparison in file.comparisons {
+                    _ = try? await service.loadComparison(for: key, file: file, comparison: comparison, generation: 1, loadLarge: false)
+                }
+            }
+        }
+        #expect(!FileManager.default.fileExists(atPath: marker))
+    }
+
     @Test func filterOverridesBlankOnlyTheRepositorysOwnPrograms() throws {
         func overrides(_ entries: [(scope: String, key: String, value: String)]) -> [String]? {
             let data = Data(entries.map { "\($0.scope)\u{0}\($0.key)\n\($0.value)\u{0}" }.joined().utf8)
             return GitFilterConfigParser.overrides(data)?.map(\.value)
         }
         #expect(overrides([("local", "filter.lfs.clean", "git-lfs clean -- %f")]) == [])
+        for key in ["filter.caf\u{E9}.clean", "filter.x\u{600}.clean", "lfs.extension.\u{301}z.clean"] {
+            #expect(overrides([("local", key, "theirs")]) == nil)
+        }
+        #expect(overrides([("global", "filter.caf\u{E9}.clean", "mine")]) == [])
         #expect(overrides([("global", "filter.x.clean", "mine"), ("local", "filter.x.clean", "theirs")]) == ["mine", "", "", "false"])
         #expect(overrides([("global", "filter.lfs.clean", "mine"), ("local", "lfs.extension.z.clean", "theirs")]) == ["", "", "", "false"])
     }
