@@ -37,13 +37,13 @@ Unicode, IME input, and selection work as they do anywhere else.
 - macOS 15 or later. The download is a universal app for Apple Silicon and Intel.
   macOS 26 adds Liquid Glass; macOS 15 uses the standard translucent window
   material instead.
-- Git, for Code Review
+- Git 2.31 or later, for Code Review
 - Optional: macOS 26 or later on Apple Silicon with Apple Intelligence turned
   on, for commit message drafts
 
 ## Install
 
-Download [Prestel 0.1.6.3](https://github.com/willisesquivel/prestel/releases/download/v0.1.6.3/Prestel-0.1.6.3.dmg).
+Download [Prestel 0.2](https://github.com/willisesquivel/prestel/releases/download/v0.2/Prestel-0.2.dmg).
 
 Open the DMG and drag Prestel into Applications.
 
@@ -53,7 +53,7 @@ opens without a Gatekeeper prompt.
 Prestel checks for newer builds in the background after install. Choose
 **Prestel → Check for Updates…** to look right away. Release notes for the
 current download are on the
-[v0.1.6.3 release](https://github.com/willisesquivel/prestel/releases/tag/v0.1.6.3).
+[v0.2 release](https://github.com/willisesquivel/prestel/releases/tag/v0.2).
 
 ## Code Review
 
