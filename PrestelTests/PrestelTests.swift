@@ -1399,7 +1399,7 @@ struct PrestelTests {
         #expect(model.orderedDraggedTabIDs(grabbed: third) == [third])
     }
 
-    @Test func returningTabDragActivatesTheHighlightedTab() throws {
+    @Test func grabbingATabActivatesItUnlessItLeavesTheList() throws {
         let app = try #require(AppDelegate.current)
         let controller = app.createWindow(show: false)
         let model = controller.model
@@ -1410,11 +1410,15 @@ struct PrestelTests {
         model.prepareSelectionForDrag(first.id)
         #expect(model.selectedID == second.id)
         coordinator.begin(payload: TabDragPayload(dragID: UUID(), tabID: first.id, sourceWindowID: model.id), at: .zero, session: nil)
+        // Outside every list the grab steps back to the tab it displaced.
+        #expect(model.selectedTab === second)
+        #expect(model.canGoForward)
         coordinator.markCancelled()
         coordinator.finish(at: .zero)
         #expect(model.selectedTab === first)
         #expect(model.selectedTabIDs == [first.id])
         #expect(model.tabs.map(\.id) == [first.id, second.id])
+        #expect(!model.canGoForward)
     }
 
     @Test func batchTabTransferPreservesOrderSessionsAndSelection() {

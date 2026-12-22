@@ -136,6 +136,8 @@ final class TabDragCoordinator: ObservableObject {
     private var destination: TabDragDestination?
     private var cancelled = false
     private var finishing = false
+    /// The tab that grabbing an inactive tab took off screen.
+    private var displacedID: UUID?
     private var lastScreenPoint = CGPoint.zero
     private var lastPointerY: CGFloat?
     private var dragDirection: FolderDragDirection?
@@ -251,6 +253,7 @@ final class TabDragCoordinator: ObservableObject {
         dragDirection = nil
         cancelCollapsedDwell()
         installEscapeMonitor()
+        activateGrabbedTab()
         updatePointer(screenPoint)
         refreshReturnAnimation()
     }
@@ -301,12 +304,19 @@ final class TabDragCoordinator: ObservableObject {
         dragDirection = FolderDrop.direction(after: dragDirection, pointerY: screenPoint.y)
         lastPointerY = screenPoint.y
         lastScreenPoint = screenPoint
-        guard payload != nil, !cancelled else { return }
-        if moved, payload?.folderID == nil {
+        guard let payload, !cancelled else { return }
+        if moved, payload.folderID == nil {
             scheduleCollapsedDwell(at: screenPoint)
         }
         let next = resolveDestination(at: screenPoint)
         destination = next
+        // Over the content or outside the window the grabbed tab would split or leave.
+        // A no-op must not swap: the swap changes the panes that decide what is a no-op.
+        switch next {
+        case .list(let pin): showGrabbedTab(pin.windowID == payload.sourceWindowID)
+        case .split, nil: showGrabbedTab(false)
+        case .windowNoOp(_): break
+        }
         applyVisuals(next)
         let listWindowID: UUID?
         if case .list(let pin) = next {
@@ -328,6 +338,9 @@ final class TabDragCoordinator: ObservableObject {
         let returning = shouldAnimateReturn
         let destination = cancelled ? nil : self.destination
         let moving = payload
+        if returning {
+            showGrabbedTab(true)
+        }
         cleanupDragState()
         guard let moving else { return }
         if !returning {
@@ -338,6 +351,25 @@ final class TabDragCoordinator: ObservableObject {
            model.selectedTabIDs == [moving.tabID], model.selectedID != moving.tabID {
             model.select(moving.tabID)
         }
+    }
+
+    private func activateGrabbedTab() {
+        displacedID = nil
+        // Activity rows highlight only the shown tab, and showing one can move its row mid-drag.
+        guard !UserDefaults.standard.bool(forKey: SidebarDefaults.activityView),
+              let payload, payload.folderID == nil,
+              let model = AppDelegate.current?.controllers[payload.sourceWindowID]?.model,
+              model.selectedTabIDs == [payload.tabID], model.selectedID != payload.tabID else { return }
+        displacedID = model.selectedID
+        model.select(payload.tabID)
+    }
+
+    /// Swaps the grabbed and displaced tabs through history, so the swaps leave no trail.
+    private func showGrabbedTab(_ showsGrabbed: Bool) {
+        guard let displacedID, let payload,
+              let model = AppDelegate.current?.controllers[payload.sourceWindowID]?.model,
+              model.selectedID == (showsGrabbed ? displacedID : payload.tabID) else { return }
+        model.navigate(showsGrabbed ? 1 : -1)
     }
 
     func resetForTests() {
@@ -351,6 +383,7 @@ final class TabDragCoordinator: ObservableObject {
         splitPreview = nil
         cancelled = false
         finishing = false
+        displacedID = nil
         draggingSession = nil
         lastPointerY = nil
         dragDirection = nil
@@ -829,6 +862,7 @@ final class TabDragCoordinator: ObservableObject {
         pin = nil
         splitPreview = nil
         cancelled = false
+        displacedID = nil
         draggingSession = nil
         lastPointerY = nil
         dragDirection = nil
