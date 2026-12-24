@@ -43,9 +43,14 @@ Unicode, IME input, and selection work as they do anywhere else.
 
 ## Install
 
-Download [Prestel 0.2](https://github.com/willisesquivel/prestel/releases/download/v0.2/Prestel-0.2.dmg).
+With [Homebrew](https://brew.sh):
 
-Open the DMG and drag Prestel into Applications.
+```sh
+brew install willisesquivel/tap/prestel
+```
+
+Or download [Prestel 0.2](https://github.com/willisesquivel/prestel/releases/download/v0.2/Prestel-0.2.dmg),
+open the DMG and drag Prestel into Applications.
 
 The build is signed with a Developer ID and notarized by Apple, so Prestel
 opens without a Gatekeeper prompt.
