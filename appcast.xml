@@ -2,88 +2,88 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>Prestel</title>
-    <link>https://github.com/willisesquivel/prestel/releases</link>
+    <link>https://github.com/splendency/prestel/releases</link>
     <description>Prestel updates</description>
     <language>en</language>
     <item>
       <title>Prestel 0.1.2</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.2</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.2</link>
       <sparkle:version>0.1.2</sparkle:version>
       <sparkle:shortVersionString>0.1.2</sparkle:shortVersionString>
       <pubDate>Fri, 06 Nov 2026 18:20:57 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.2/Prestel-0.1.2.dmg" sparkle:edSignature="gQYDgUz9WFOEZiTEh+PQ+CFcJKhTSXnqC8b9PhdXUPt5GcBGQteSqwAcL6U+YyrCRG93vMDPbze3jTgmRYL4BQ==" length="13539010" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.2/Prestel-0.1.2.dmg" sparkle:edSignature="gQYDgUz9WFOEZiTEh+PQ+CFcJKhTSXnqC8b9PhdXUPt5GcBGQteSqwAcL6U+YyrCRG93vMDPbze3jTgmRYL4BQ==" length="13539010" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.1.3</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.3</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.3</link>
       <sparkle:version>0.1.3</sparkle:version>
       <sparkle:shortVersionString>0.1.3</sparkle:shortVersionString>
       <pubDate>Sat, 07 Nov 2026 03:48:01 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.3/Prestel-0.1.3.dmg" sparkle:edSignature="AMqbO6f//k1elX+tHKed/kpNCBWZsOoQkLn16A2+JKFSZeAfgY2tYJYgdmXH8/gxqs5lCAM+5P4r1FbbKfH3BA==" length="12538882" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.3/Prestel-0.1.3.dmg" sparkle:edSignature="AMqbO6f//k1elX+tHKed/kpNCBWZsOoQkLn16A2+JKFSZeAfgY2tYJYgdmXH8/gxqs5lCAM+5P4r1FbbKfH3BA==" length="12538882" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.1.4</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.4</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.4</link>
       <sparkle:version>0.1.4</sparkle:version>
       <sparkle:shortVersionString>0.1.4</sparkle:shortVersionString>
       <pubDate>Sun, 22 Nov 2026 13:19:37 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.4/Prestel-0.1.4.dmg" sparkle:edSignature="T0YUW9b2Pm3Nu2KHhHY3OghoqNumcB7IOYvPoYdFSFwuW3LdMSbsrzq7/Cj/i7v5Gkffex2RuoHfBCevigeIDQ==" length="12746708" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.4/Prestel-0.1.4.dmg" sparkle:edSignature="T0YUW9b2Pm3Nu2KHhHY3OghoqNumcB7IOYvPoYdFSFwuW3LdMSbsrzq7/Cj/i7v5Gkffex2RuoHfBCevigeIDQ==" length="12746708" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.1.5</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.5</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.5</link>
       <sparkle:version>0.1.5</sparkle:version>
       <sparkle:shortVersionString>0.1.5</sparkle:shortVersionString>
       <pubDate>Tue, 24 Nov 2026 21:37:56 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.5/Prestel-0.1.5.dmg" sparkle:edSignature="lKh91iMHHoucRdaQJjhBh2/DQIe+XcPi2jVPkbcFdlXfao4fVdxC1Qv8EG9KSDWKrweRbrhdrgtQ7pkjJtbIDQ==" length="12987578" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.5/Prestel-0.1.5.dmg" sparkle:edSignature="lKh91iMHHoucRdaQJjhBh2/DQIe+XcPi2jVPkbcFdlXfao4fVdxC1Qv8EG9KSDWKrweRbrhdrgtQ7pkjJtbIDQ==" length="12987578" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.1.6</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.6</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.6</link>
       <sparkle:version>0.1.6</sparkle:version>
       <sparkle:shortVersionString>0.1.6</sparkle:shortVersionString>
       <pubDate>Sun, 29 Nov 2026 17:45:31 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.6/Prestel-0.1.6.dmg" sparkle:edSignature="fOCVKtig+jAwwDOZfVuRo62ZjeTp/XmiH+TyebgnfQYuoHjXOHM/WVhfBqIEoheQuPjyTGdyy9ntLpOn9m6lDQ==" length="16001925" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.6/Prestel-0.1.6.dmg" sparkle:edSignature="fOCVKtig+jAwwDOZfVuRo62ZjeTp/XmiH+TyebgnfQYuoHjXOHM/WVhfBqIEoheQuPjyTGdyy9ntLpOn9m6lDQ==" length="16001925" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.1.6.1</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.6.1</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.6.1</link>
       <sparkle:version>0.1.6.1</sparkle:version>
       <sparkle:shortVersionString>0.1.6.1</sparkle:shortVersionString>
       <pubDate>Sun, 29 Nov 2026 21:25:17 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.6.1/Prestel-0.1.6.1.dmg" sparkle:edSignature="4kyUCUcZw9e6hA6RVxe1Dh0kcEAQt/VFwq1Lf6bk96tRMzopTbagjHbd8/ts8XHHPJ5i5KTFhLYXKUHn4qP5AA==" length="16007391" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.6.1/Prestel-0.1.6.1.dmg" sparkle:edSignature="4kyUCUcZw9e6hA6RVxe1Dh0kcEAQt/VFwq1Lf6bk96tRMzopTbagjHbd8/ts8XHHPJ5i5KTFhLYXKUHn4qP5AA==" length="16007391" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.1.6.2</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.6.2</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.6.2</link>
       <sparkle:version>0.1.6.2</sparkle:version>
       <sparkle:shortVersionString>0.1.6.2</sparkle:shortVersionString>
       <pubDate>Sun, 29 Nov 2026 23:02:27 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.6.2/Prestel-0.1.6.2.dmg" sparkle:edSignature="vNvB3ALtZscXm72HRFeurJVAQOOCT3QUOdw0Zosi0Fh0mW7dDqeaICPod7WWXoxFyuNvRaqfKxaUx9m/wAWRDg==" length="15165879" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.6.2/Prestel-0.1.6.2.dmg" sparkle:edSignature="vNvB3ALtZscXm72HRFeurJVAQOOCT3QUOdw0Zosi0Fh0mW7dDqeaICPod7WWXoxFyuNvRaqfKxaUx9m/wAWRDg==" length="15165879" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.1.6.3</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.1.6.3</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.1.6.3</link>
       <sparkle:version>0.1.6.3</sparkle:version>
       <sparkle:shortVersionString>0.1.6.3</sparkle:shortVersionString>
       <pubDate>Sun, 06 Dec 2026 22:43:00 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.1.6.3/Prestel-0.1.6.3.dmg" sparkle:edSignature="VFDFTTHZ+Wlw2kiLoQnXXXfJps327gU1eLq2ipYQuT5AhYWrJ6Ak7ydKaZ6zgXS5/0ojywPqbczUbMnxDQFOAg==" length="15261623" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.1.6.3/Prestel-0.1.6.3.dmg" sparkle:edSignature="VFDFTTHZ+Wlw2kiLoQnXXXfJps327gU1eLq2ipYQuT5AhYWrJ6Ak7ydKaZ6zgXS5/0ojywPqbczUbMnxDQFOAg==" length="15261623" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
     </item>
       <item>
       <title>Prestel 0.2</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v0.2</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v0.2</link>
       <sparkle:version>0.2</sparkle:version>
       <sparkle:shortVersionString>0.2</sparkle:shortVersionString>
       <pubDate>Tue, 22 Dec 2026 02:44:31 +0000</pubDate>
-      <enclosure url="https://github.com/willisesquivel/prestel/releases/download/v0.2/Prestel-0.2.dmg" sparkle:edSignature="F7DbGI3ukjXcLjIFi4A8r0tJ+HeKC46eheIPm5LjXkjZqaygbe6D/nlgsc9O6+/YSfR6MmZfiBqUzVQYWFeYBw==" length="19533239" type="application/octet-stream"/>
+      <enclosure url="https://github.com/splendency/prestel/releases/download/v0.2/Prestel-0.2.dmg" sparkle:edSignature="F7DbGI3ukjXcLjIFi4A8r0tJ+HeKC46eheIPm5LjXkjZqaygbe6D/nlgsc9O6+/YSfR6MmZfiBqUzVQYWFeYBw==" length="19533239" type="application/octet-stream"/>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
     </item>
   </channel>

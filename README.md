@@ -49,7 +49,7 @@ With [Homebrew](https://brew.sh):
 brew install splendency/apps/prestel
 ```
 
-Or download [Prestel 0.2](https://github.com/willisesquivel/prestel/releases/download/v0.2/Prestel-0.2.dmg),
+Or download [Prestel 0.2](https://github.com/splendency/prestel/releases/download/v0.2/Prestel-0.2.dmg),
 open the DMG and drag Prestel into Applications.
 
 The build is signed with a Developer ID and notarized by Apple, so Prestel
@@ -58,7 +58,7 @@ opens without a Gatekeeper prompt.
 Prestel checks for newer builds in the background after install. Choose
 **Prestel → Check for Updates…** to look right away. Release notes for the
 current download are on the
-[v0.2 release](https://github.com/willisesquivel/prestel/releases/tag/v0.2).
+[v0.2 release](https://github.com/splendency/prestel/releases/tag/v0.2).
 
 ## Code Review
 

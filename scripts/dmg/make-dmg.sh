@@ -49,11 +49,11 @@ if [[ -x $sign_update && -f $appcast ]]; then
   pubdate=$(date -u "+%a, %d %b %Y %H:%M:%S %z")
   item="    <item>
       <title>Prestel $version</title>
-      <link>https://github.com/willisesquivel/prestel/releases/tag/v$version</link>
+      <link>https://github.com/splendency/prestel/releases/tag/v$version</link>
       <sparkle:version>$version</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <pubDate>$pubdate</pubDate>
-      <enclosure url=\"https://github.com/willisesquivel/prestel/releases/download/v$version/Prestel-$version.dmg\" sparkle:edSignature=\"$sig\" length=\"$len\" type=\"application/octet-stream\"/>
+      <enclosure url=\"https://github.com/splendency/prestel/releases/download/v$version/Prestel-$version.dmg\" sparkle:edSignature=\"$sig\" length=\"$len\" type=\"application/octet-stream\"/>
       <sparkle:minimumSystemVersion>$min_system</sparkle:minimumSystemVersion>
     </item>"
   python3 - "$appcast" "$item" <<'PY'
