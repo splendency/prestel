@@ -46,7 +46,7 @@ Unicode, IME input, and selection work as they do anywhere else.
 With [Homebrew](https://brew.sh):
 
 ```sh
-brew install willisesquivel/tap/prestel
+brew install splendency/apps/prestel
 ```
 
 Or download [Prestel 0.2](https://github.com/willisesquivel/prestel/releases/download/v0.2/Prestel-0.2.dmg),
