@@ -7,8 +7,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.47059,0.92549,0.58824,1.00000",
-          "srgb:0.02353,0.58824,0.40784,1.00000"
+          "srgb:1.00000,1.00000,1.00000,1.00000",
+          "srgb:0.87059,0.87059,0.88627,1.00000"
         ],
         "orientation": {
           "start": {
@@ -26,8 +26,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.24314,0.24314,0.26667,1.00000",
-          "srgb:0.08627,0.08627,0.10196,1.00000"
+          "srgb:0.25882,0.25882,0.27451,1.00000",
+          "srgb:0.07843,0.07843,0.08627,1.00000"
         ],
         "orientation": {
           "start": {
@@ -45,8 +45,8 @@
       "appearance": "tinted",
       "value": {
         "linear-gradient": [
-          "srgb:0.21176,0.21176,0.21176,1.00000",
-          "srgb:0.08627,0.08627,0.08627,1.00000"
+          "srgb:0.23529,0.23529,0.23529,1.00000",
+          "srgb:0.07843,0.07843,0.07843,1.00000"
         ],
         "orientation": {
           "start": {
@@ -69,8 +69,8 @@
             {
               "value": {
                 "linear-gradient": [
-                  "srgb:1.00000,1.00000,1.00000,1.00000",
-                  "srgb:1.00000,1.00000,1.00000,1.00000"
+                  "srgb:1.00000,0.98824,0.97255,1.00000",
+                  "srgb:1.00000,0.98039,0.95686,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -88,8 +88,8 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "srgb:1.00000,1.00000,1.00000,1.00000",
-                  "srgb:1.00000,1.00000,1.00000,1.00000"
+                  "srgb:1.00000,0.98824,0.97255,1.00000",
+                  "srgb:1.00000,0.98039,0.95686,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -132,8 +132,8 @@
             {
               "value": {
                 "linear-gradient": [
-                  "srgb:1.00000,1.00000,1.00000,1.00000",
-                  "srgb:1.00000,1.00000,1.00000,1.00000"
+                  "srgb:1.00000,0.98824,0.97255,1.00000",
+                  "srgb:1.00000,0.98039,0.95686,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -151,8 +151,8 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "srgb:1.00000,1.00000,1.00000,1.00000",
-                  "srgb:1.00000,1.00000,1.00000,1.00000"
+                  "srgb:1.00000,0.98824,0.97255,1.00000",
+                  "srgb:1.00000,0.98039,0.95686,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -212,18 +212,11 @@
       ],
       "lighting": "individual",
       "name": "Prompt",
-      "position": {
-        "scale": 1.08,
-        "translation-in-points": [
-          10,
-          -12
-        ]
-      },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
@@ -234,8 +227,8 @@
         {
           "blend-mode": "plus-lighter",
           "glass": false,
-          "image-name": "Screen Reflection.png",
-          "name": "Screen Reflection",
+          "image-name": "Reflection.png",
+          "name": "Reflection",
           "opacity-specializations": [
             {
               "value": 1
@@ -243,25 +236,6 @@
             {
               "appearance": "dark",
               "value": 1
-            },
-            {
-              "appearance": "tinted",
-              "value": 0.8
-            }
-          ]
-        },
-        {
-          "blend-mode": "plus-lighter",
-          "glass": false,
-          "image-name": "Screen Rim.png",
-          "name": "Screen Rim",
-          "opacity-specializations": [
-            {
-              "value": 0.8
-            },
-            {
-              "appearance": "dark",
-              "value": 0.9
             },
             {
               "appearance": "tinted",
@@ -275,22 +249,22 @@
           "name": "Screen Shade",
           "opacity-specializations": [
             {
-              "value": 0.8
+              "value": 1
             },
             {
               "appearance": "dark",
-              "value": 0.8
+              "value": 1
             },
             {
               "appearance": "tinted",
-              "value": 0.6
+              "value": 1
             }
           ]
         },
         {
           "glass": false,
-          "image-name": "Screen Color.png",
-          "name": "Screen Color",
+          "image-name": "Ember.png",
+          "name": "Ember",
           "opacity-specializations": [
             {
               "value": 1
@@ -301,7 +275,26 @@
             },
             {
               "appearance": "tinted",
-              "value": 0.35
+              "value": 0.8
+            }
+          ]
+        },
+        {
+          "blend-mode": "plus-lighter",
+          "glass": false,
+          "image-name": "Ember Haze.png",
+          "name": "Ember Haze",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.6
             }
           ]
         },
@@ -310,8 +303,8 @@
             {
               "value": {
                 "linear-gradient": [
-                  "srgb:0.03137,0.08627,0.10196,1.00000",
-                  "srgb:0.07843,0.58824,0.40784,1.00000"
+                  "srgb:0.06667,0.05490,0.06667,1.00000",
+                  "srgb:0.04706,0.03137,0.03922,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -329,8 +322,8 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "srgb:0.03137,0.08627,0.10196,1.00000",
-                  "srgb:0.07843,0.58824,0.40784,1.00000"
+                  "srgb:0.06667,0.05490,0.06667,1.00000",
+                  "srgb:0.04706,0.03137,0.03922,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -349,7 +342,7 @@
               "value": {
                 "linear-gradient": [
                   "srgb:0.06275,0.06275,0.06275,1.00000",
-                  "srgb:0.23529,0.23529,0.23529,1.00000"
+                  "srgb:0.03922,0.03922,0.03922,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -371,13 +364,6 @@
       ],
       "lighting": "individual",
       "name": "Screen",
-      "position": {
-        "scale": 1.08,
-        "translation-in-points": [
-          10,
-          -12
-        ]
-      },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
@@ -392,15 +378,15 @@
       "layers": [
         {
           "glass": false,
-          "image-name": "Monitor Shade.png",
-          "name": "Monitor Shade",
+          "image-name": "Case Shade.png",
+          "name": "Case Shade",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.86
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.95
             },
             {
               "appearance": "tinted",
@@ -468,24 +454,17 @@
             }
           ],
           "glass": true,
-          "image-name": "Monitor Body.svg",
-          "name": "Monitor Body"
+          "image-name": "Case.svg",
+          "name": "Case"
         }
       ],
       "lighting": "individual",
-      "name": "Monitor",
-      "position": {
-        "scale": 1.08,
-        "translation-in-points": [
-          10,
-          -12
-        ]
-      },
+      "name": "Case",
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
@@ -495,8 +474,8 @@
       "layers": [
         {
           "glass": false,
-          "image-name": "Base Shade.png",
-          "name": "Base Shade",
+          "image-name": "Contact Shadow.png",
+          "name": "Contact Shadow",
           "opacity-specializations": [
             {
               "value": 1
@@ -512,75 +491,12 @@
           ]
         },
         {
-          "fill-specializations": [
-            {
-              "value": {
-                "linear-gradient": [
-                  "srgb:1.00000,1.00000,1.00000,1.00000",
-                  "srgb:1.00000,1.00000,1.00000,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 0
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 1
-                  }
-                }
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "linear-gradient": [
-                  "srgb:1.00000,1.00000,1.00000,1.00000",
-                  "srgb:1.00000,1.00000,1.00000,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 0
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 1
-                  }
-                }
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": {
-                "linear-gradient": [
-                  "srgb:1.00000,1.00000,1.00000,1.00000",
-                  "srgb:1.00000,1.00000,1.00000,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.5,
-                    "y": 0
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 1
-                  }
-                }
-              }
-            }
-          ],
-          "glass": true,
-          "image-name": "Base Body.svg",
-          "name": "Base Body"
-        },
-        {
           "glass": false,
-          "image-name": "Ground Shadow.png",
-          "name": "Ground Shadow",
+          "image-name": "Soft Shadow.png",
+          "name": "Soft Shadow",
           "opacity-specializations": [
             {
-              "value": 0.9
+              "value": 1
             },
             {
               "appearance": "dark",
@@ -594,19 +510,12 @@
         }
       ],
       "lighting": "individual",
-      "name": "Base",
-      "position": {
-        "scale": 1.08,
-        "translation-in-points": [
-          10,
-          -12
-        ]
-      },
+      "name": "Shadow",
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
