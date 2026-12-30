@@ -126,7 +126,7 @@
             },
             {
               "appearance": "tinted",
-              "value": 0.6
+              "value": 0.8
             }
           ]
         }
@@ -187,11 +187,11 @@
           "name": "Pool",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.6
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.6
             },
             {
               "appearance": "tinted",
@@ -205,11 +205,11 @@
           "name": "Pool Glow",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.6
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.6
             },
             {
               "appearance": "tinted",
@@ -233,7 +233,8 @@
               "appearance": "tinted",
               "value": 1
             }
-          ]
+          ],
+          "blend-mode": "plus-lighter"
         },
         {
           "glass": false,
@@ -251,7 +252,8 @@
               "appearance": "tinted",
               "value": 1
             }
-          ]
+          ],
+          "blend-mode": "plus-lighter"
         },
         {
           "glass": false,
