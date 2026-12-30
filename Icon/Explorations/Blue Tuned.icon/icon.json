@@ -302,29 +302,7 @@
               }
             }
           ]
-        }
-      ],
-      "lighting": "individual",
-      "specular": "inside",
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.3
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0
-      },
-      "position": {
-        "scale": 1.06,
-        "translation-in-points": [
-          0,
-          2
-        ]
-      }
-    },
-    {
-      "name": "Front",
-      "layers": [
+        },
         {
           "name": "Monitor Front",
           "image-name": "Monitor Front.svg",
@@ -393,7 +371,7 @@
       "specular": "inside",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.45
+        "opacity": 0.4
       },
       "translucency": {
         "enabled": false,
@@ -531,7 +509,7 @@
       }
     },
     {
-      "name": "Base Front",
+      "name": "Base",
       "layers": [
         {
           "name": "Base Front",
@@ -595,29 +573,7 @@
               }
             }
           ]
-        }
-      ],
-      "lighting": "individual",
-      "specular": "inside",
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.3
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0
-      },
-      "position": {
-        "scale": 1.06,
-        "translation-in-points": [
-          0,
-          2
-        ]
-      }
-    },
-    {
-      "name": "Base",
-      "layers": [
+        },
         {
           "name": "Contact Shadow",
           "image-name": "Contact Shadow.png",
@@ -737,29 +693,7 @@
               }
             }
           ]
-        }
-      ],
-      "lighting": "individual",
-      "specular": "inside",
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.6
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0
-      },
-      "position": {
-        "scale": 1.06,
-        "translation-in-points": [
-          0,
-          2
-        ]
-      }
-    },
-    {
-      "name": "Halo",
-      "layers": [
+        },
         {
           "name": "Halo",
           "image-name": "Halo.png",
@@ -781,10 +715,10 @@
         }
       ],
       "lighting": "individual",
-      "specular": false,
+      "specular": "inside",
       "shadow": {
-        "kind": "none",
-        "opacity": 0
+        "kind": "neutral",
+        "opacity": 0.6
       },
       "translucency": {
         "enabled": false,
