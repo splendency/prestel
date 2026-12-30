@@ -60,8 +60,22 @@ def sides(part, depth):
         save(f"{part} {kind}", color, ImageChops.multiply(soft, body))
 
 
-sides("Monitor", (148, -101))
-sides("Base", (180, -122))
+def inside(part, depth):
+    """Draws what shows through a glass body: its far edge, and the light that gathers along it."""
+    far = outline(f"{part} Front") + np.array(depth)
+    image = Image.new("L", (SIZE * SCALE, SIZE * SCALE))
+    ImageDraw.Draw(image).polygon([tuple(p) for p in far * SCALE], fill=255)
+    back = image.resize((SIZE, SIZE), Image.LANCZOS)
+    body = mask(f"{part} Body")
+    rim = ImageChops.subtract(back, back.filter(ImageFilter.GaussianBlur(3)).point(lambda a: max(0, a * 2 - 255)))
+    gather = ImageChops.subtract(back, back.filter(ImageFilter.GaussianBlur(26)))
+    glow = ImageChops.add(rim.point(lambda a: a * 0.6), gather.point(lambda a: min(255, a * 1.1)))
+    save(f"{part} Inside", (190, 236, 255), ImageChops.multiply(glow, body))
+
+
+for part, depth in (("Monitor", (148, -101)), ("Base", (180, -122))):
+    sides(part, depth)
+    inside(part, depth)
 
 y, x = np.mgrid[0:SIZE, 0:SIZE].astype(float)
 screen = mask("Screen")
