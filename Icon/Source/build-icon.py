@@ -13,18 +13,18 @@ from pathlib import Path
 CANVAS = 1024
 MARGIN = 128
 BEZEL = 52
-MONITOR = (168, 128, 688, 592)
-MONITOR_RADIUS = 148
-BASE = (MARGIN, 668, 768, 228)
-BASE_RADIUS = 88
-SLOT = (632, 820, 200, 28)
-SLOT_RADIUS = 11
+MONITOR = (168, 128, 688, 616)
+MONITOR_RADIUS = 120
+BASE = (MARGIN, 688, 768, 208)
+BASE_RADIUS = 56
+SLOT = (592, 802, 240, 36)
+SLOT_RADIUS = 14
 
 PROMPT_SCALE = 0.36
 CORNER_ROUNDING = 26
 CHEVRON = "M76 56V171L366 305Q386 314 405.5 320Q425 326 436 329Q425 331 405 337Q385 343 366 351L76 486V603L524 392V267Z"
-CURSOR = "M550 -138V-25H1030V-138Z"
-PROMPT_INK = (76, -138, 1030, 603)
+CURSOR = "M585 -138V-25H1065V-138Z"
+PROMPT_INK = (76, -138, 1065, 603)
 
 
 GRAY_BODY = ("F4F4F4", "C8C8C8")
@@ -139,7 +139,7 @@ def main():
     (assets / "Chevron.svg").write_text(svg(CHEVRON, place))
     (assets / "Cursor.svg").write_text(svg(CURSOR, place))
 
-    palette = PALETTES[sys.argv[2] if len(sys.argv) > 2 else "tangerine"]
+    palette = PALETTES[sys.argv[2] if len(sys.argv) > 2 else "graphite"]
     icon = {
         "features": ["refractivity", "specular-location"],
         "fill-specializations": fills(*palette["tile"]),
