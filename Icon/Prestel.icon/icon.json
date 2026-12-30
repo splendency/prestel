@@ -76,7 +76,7 @@
         "kind": "neutral",
         "opacity": 0.5
       },
-      "specular": true,
+      "specular": "inside",
       "translucency": {
         "enabled": true,
         "value": 0.2
@@ -90,7 +90,7 @@
           "name": "Monitor Highlight",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.75
             },
             {
               "appearance": "dark",
@@ -98,7 +98,7 @@
             },
             {
               "appearance": "tinted",
-              "value": 0.6
+              "value": 0.4
             }
           ]
         },
@@ -112,7 +112,7 @@
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.5
             },
             {
               "appearance": "tinted",
@@ -199,8 +199,8 @@
               "appearance": "tinted",
               "value": {
                 "linear-gradient": [
-                  "srgb:0.54118,0.54118,0.54118,1.00000",
-                  "srgb:0.41569,0.41569,0.41569,1.00000"
+                  "srgb:0.65098,0.65098,0.65098,1.00000",
+                  "srgb:0.51765,0.51765,0.51765,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -226,7 +226,7 @@
         "kind": "neutral",
         "opacity": 0.6
       },
-      "specular": true,
+      "specular": "inside",
       "translucency": {
         "enabled": false,
         "value": 0
@@ -313,7 +313,19 @@
           "glass": false,
           "image-name": "Screen Frame Highlight.png",
           "name": "Screen Frame Highlight",
-          "opacity": 1
+          "opacity-specializations": [
+            {
+              "value": 0.6
+            },
+            {
+              "appearance": "dark",
+              "value": 0.6
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.2
+            }
+          ]
         },
         {
           "glass": false,
@@ -391,7 +403,7 @@
         "kind": "neutral",
         "opacity": 0.4
       },
-      "specular": true,
+      "specular": "inside",
       "translucency": {
         "enabled": false,
         "value": 0
@@ -447,7 +459,7 @@
           "name": "Base Highlight",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.75
             },
             {
               "appearance": "dark",
@@ -455,7 +467,7 @@
             },
             {
               "appearance": "tinted",
-              "value": 0.6
+              "value": 0.4
             }
           ]
         },
@@ -469,7 +481,7 @@
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.5
             },
             {
               "appearance": "tinted",
@@ -556,8 +568,8 @@
               "appearance": "tinted",
               "value": {
                 "linear-gradient": [
-                  "srgb:0.48627,0.48627,0.48627,1.00000",
-                  "srgb:0.38431,0.38431,0.38431,1.00000"
+                  "srgb:0.58824,0.58824,0.58824,1.00000",
+                  "srgb:0.47059,0.47059,0.47059,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -709,7 +721,7 @@
         "kind": "neutral",
         "opacity": 0.5
       },
-      "specular": true,
+      "specular": "inside",
       "translucency": {
         "enabled": false,
         "value": 0
