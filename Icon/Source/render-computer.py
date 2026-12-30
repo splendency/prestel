@@ -1,7 +1,9 @@
-"""Builds the computer in the app icon and renders each part on its own transparent 1024-point canvas.
+"""Builds the computer in the app icon and renders each part on its own transparent 1024-point canvas,
+once with the light-mode lamps and once with the dark-mode lamps.
 
 blender -b -P Icon/Source/render-computer.py -- <output folder> [pixels] [samples]
-Writes one PNG for each entry in LAYERS, and prestel-computer.blend.
+Writes "<layer> Light.png" and "<layer> Dark.png" for each entry in LAYERS, and prestel-computer.blend.
+split-layers.py then separates the light and shadow in them from the plain shapes.
 """
 import math
 import os
@@ -32,9 +34,9 @@ def plastic(name, color, roughness, coat=0.0):
     return material
 
 
-CASE = plastic("Case", (0.80, 0.745, 0.65), 0.42, 0.25)
+CASE = plastic("Case", (0.74, 0.68, 0.58), 0.46, 0.12)
 TRIM = plastic("Trim", (0.60, 0.55, 0.47), 0.5)
-DARK = plastic("Dark", (0.035, 0.033, 0.031), 0.45)
+DARK = plastic("Dark", (0.075, 0.071, 0.067), 0.45)
 
 
 def outline(curve, left, top, right, bottom, radius):
@@ -104,7 +106,10 @@ LAYERS = {
 }
 
 
-def light(name, location, size, power, color=(1, 1, 1)):
+LAMPS = {}
+
+
+def light(name, mode, location, size, power, color=(1, 1, 1)):
     data = bpy.data.lights.new(name, "AREA")
     data.shape = "RECTANGLE"
     data.size, data.size_y = size
@@ -112,6 +117,7 @@ def light(name, location, size, power, color=(1, 1, 1)):
     data.color = color
     lamp = bpy.data.objects.new(name, data)
     lamp.location = location
+    LAMPS[name] = (lamp, mode)
     scene.collection.objects.link(lamp)
     aim = lamp.constraints.new("TRACK_TO")
     aim.target = target
@@ -121,8 +127,13 @@ def light(name, location, size, power, color=(1, 1, 1)):
 target = bpy.data.objects.new("Aim", None)
 target.location = (0, -6, 4)
 scene.collection.objects.link(target)
-light("Key", (-12, -60, 78), (60, 34), 62000, (1, 0.985, 0.96))
-light("Fill", (0, -120, 6), (90, 90), 34000, (0.95, 0.975, 1))
+light("Key", "Light", (-12, -60, 78), (60, 34), 62000, (1, 0.985, 0.96))
+light("Fill", "Light", (0, -120, 6), (90, 90), 34000, (0.95, 0.975, 1))
+
+light("Dark Fill", "Dark", (0, -120, 10), (90, 90), 22000, (0.95, 0.975, 1))
+light("Dark Top Rim", "Dark", (0, -14, 90), (90, 14), 70000)
+light("Dark Left Rim", "Dark", (-90, -18, 10), (14, 80), 26000, (0.9, 0.95, 1))
+light("Dark Right Rim", "Dark", (90, -18, 10), (14, 80), 26000, (0.9, 0.95, 1))
 
 world = bpy.data.worlds.new("World")
 world.use_nodes = True
@@ -158,5 +169,8 @@ for layer, (shown, shading) in LAYERS.items():
         if part.type == "CURVE":
             part.hide_render = part.name not in shown + shading
             part.visible_camera = part.name in shown
-    scene.render.filepath = os.path.join(out, f"{layer}.png")
-    bpy.ops.render.render(write_still=True)
+    for mode in ("Light", "Dark"):
+        for lamp, lamp_mode in LAMPS.values():
+            lamp.hide_render = lamp_mode != mode
+        scene.render.filepath = os.path.join(out, f"{layer} {mode}.png")
+        bpy.ops.render.render(write_still=True)
