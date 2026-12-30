@@ -136,15 +136,15 @@
           "name": "Prompt Glow",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.9
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.9
             },
             {
               "appearance": "tinted",
-              "value": 0.6
+              "value": 0.45
             }
           ]
         }
@@ -159,6 +159,13 @@
       "translucency": {
         "enabled": false,
         "value": 0
+      },
+      "position": {
+        "scale": 1.25,
+        "translation-in-points": [
+          0,
+          0
+        ]
       }
     },
     {
@@ -169,7 +176,7 @@
           "name": "Edge Light",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.85
             },
             {
               "appearance": "dark",
@@ -177,7 +184,7 @@
             },
             {
               "appearance": "tinted",
-              "value": 0.8
+              "value": 0.85
             }
           ]
         },
@@ -187,15 +194,15 @@
           "name": "Top Edge",
           "opacity-specializations": [
             {
-              "value": 0.8
+              "value": 0.4
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.55
             },
             {
               "appearance": "tinted",
-              "value": 0.8
+              "value": 0.7
             }
           ]
         },
@@ -205,15 +212,15 @@
           "name": "Top Reflection",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.6
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.6
             },
             {
               "appearance": "tinted",
-              "value": 0.7
+              "value": 0.6
             }
           ]
         },
@@ -320,7 +327,7 @@
         "kind": "neutral",
         "opacity": 0.3
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
