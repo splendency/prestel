@@ -1,0 +1,191 @@
+{
+ "fill": {
+  "linear-gradient": [
+   "srgb:1.00000,1.00000,1.00000,1.00000",
+   "srgb:0.86275,0.86667,0.88627,1.00000"
+  ],
+  "orientation": {
+   "start": {
+    "x": 0.5,
+    "y": 0
+   },
+   "stop": {
+    "x": 0.5,
+    "y": 1
+   }
+  }
+ },
+ "groups": [
+  {
+   "name": "Prompt",
+   "layers": [
+    {
+     "name": "chev",
+     "image-name": "chev.svg",
+     "glass": true,
+     "fill": {
+      "linear-gradient": [
+       "srgb:1.00000,1.00000,1.00000,1.00000",
+       "srgb:1.00000,1.00000,1.00000,1.00000"
+      ],
+      "orientation": {
+       "start": {
+        "x": 0.5,
+        "y": 0
+       },
+       "stop": {
+        "x": 0.5,
+        "y": 1
+       }
+      }
+     }
+    },
+    {
+     "name": "cur",
+     "image-name": "cur.svg",
+     "glass": true,
+     "fill": {
+      "linear-gradient": [
+       "srgb:1.00000,1.00000,1.00000,1.00000",
+       "srgb:1.00000,1.00000,1.00000,1.00000"
+      ],
+      "orientation": {
+       "start": {
+        "x": 0.5,
+        "y": 0
+       },
+       "stop": {
+        "x": 0.5,
+        "y": 1
+       }
+      }
+     }
+    }
+   ],
+   "lighting": "individual",
+   "specular": false,
+   "shadow": {
+    "kind": "neutral",
+    "opacity": 0.0
+   },
+   "translucency": {
+    "enabled": false,
+    "value": 0
+   }
+  },
+  {
+   "name": "Screen",
+   "layers": [
+    {
+     "name": "screen",
+     "image-name": "screen.svg",
+     "glass": true,
+     "fill": {
+      "linear-gradient": [
+       "srgb:0.14118,0.14902,0.16863,1.00000",
+       "srgb:0.03137,0.03529,0.04314,1.00000"
+      ],
+      "orientation": {
+       "start": {
+        "x": 0.5,
+        "y": 0
+       },
+       "stop": {
+        "x": 0.5,
+        "y": 1
+       }
+      }
+     }
+    }
+   ],
+   "lighting": "individual",
+   "specular": true,
+   "shadow": {
+    "kind": "neutral",
+    "opacity": 0.3
+   },
+   "translucency": {
+    "enabled": false,
+    "value": 0
+   }
+  },
+  {
+   "name": "Body",
+   "layers": [
+    {
+     "name": "body",
+     "image-name": "body.svg",
+     "glass": true,
+     "fill": {
+      "linear-gradient": [
+       "srgb:0.43922,0.45098,0.48627,1.00000",
+       "srgb:0.23529,0.24314,0.27059,1.00000"
+      ],
+      "orientation": {
+       "start": {
+        "x": 0.5,
+        "y": 0
+       },
+       "stop": {
+        "x": 0.5,
+        "y": 1
+       }
+      }
+     }
+    }
+   ],
+   "lighting": "individual",
+   "specular": true,
+   "shadow": {
+    "kind": "neutral",
+    "opacity": 0.5
+   },
+   "translucency": {
+    "enabled": false,
+    "value": 0
+   }
+  },
+  {
+   "name": "Foot",
+   "layers": [
+    {
+     "name": "foot",
+     "image-name": "foot.svg",
+     "glass": true,
+     "fill": {
+      "linear-gradient": [
+       "srgb:0.29412,0.30196,0.33333,1.00000",
+       "srgb:0.20000,0.20784,0.23137,1.00000"
+      ],
+      "orientation": {
+       "start": {
+        "x": 0.5,
+        "y": 0
+       },
+       "stop": {
+        "x": 0.5,
+        "y": 1
+       }
+      }
+     }
+    }
+   ],
+   "lighting": "individual",
+   "specular": true,
+   "shadow": {
+    "kind": "neutral",
+    "opacity": 0.4
+   },
+   "translucency": {
+    "enabled": false,
+    "value": 0
+   }
+  }
+ ],
+ "supported-platforms": {
+  "circles": [
+   "watchOS"
+  ],
+  "squares": "shared"
+ }
+}
