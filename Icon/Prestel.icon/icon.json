@@ -7,8 +7,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.65098,0.92549,0.69020,1.00000",
-          "srgb:0.10980,0.61176,0.46275,1.00000"
+          "srgb:0.47059,0.92549,0.58824,1.00000",
+          "srgb:0.02353,0.58824,0.40784,1.00000"
         ],
         "orientation": {
           "start": {
@@ -213,10 +213,10 @@
       "lighting": "individual",
       "name": "Prompt",
       "position": {
-        "scale": 1.14,
+        "scale": 1.08,
         "translation-in-points": [
-          8,
-          -16
+          10,
+          -12
         ]
       },
       "shadow": {
@@ -251,20 +251,39 @@
           ]
         },
         {
+          "blend-mode": "plus-lighter",
+          "glass": false,
+          "image-name": "Screen Rim.png",
+          "name": "Screen Rim",
+          "opacity-specializations": [
+            {
+              "value": 0.8
+            },
+            {
+              "appearance": "dark",
+              "value": 0.9
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.8
+            }
+          ]
+        },
+        {
           "glass": false,
           "image-name": "Screen Shade.png",
           "name": "Screen Shade",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.8
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.8
             },
             {
               "appearance": "tinted",
-              "value": 0.8
+              "value": 0.6
             }
           ]
         },
@@ -291,8 +310,8 @@
             {
               "value": {
                 "linear-gradient": [
-                  "srgb:0.03137,0.07059,0.22745,1.00000",
-                  "srgb:0.10980,0.77647,0.53333,1.00000"
+                  "srgb:0.03137,0.08627,0.10196,1.00000",
+                  "srgb:0.07843,0.58824,0.40784,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -310,8 +329,8 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "srgb:0.03137,0.07059,0.22745,1.00000",
-                  "srgb:0.10980,0.77647,0.53333,1.00000"
+                  "srgb:0.03137,0.08627,0.10196,1.00000",
+                  "srgb:0.07843,0.58824,0.40784,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -353,10 +372,10 @@
       "lighting": "individual",
       "name": "Screen",
       "position": {
-        "scale": 1.14,
+        "scale": 1.08,
         "translation-in-points": [
-          8,
-          -16
+          10,
+          -12
         ]
       },
       "shadow": {
@@ -456,17 +475,17 @@
       "lighting": "individual",
       "name": "Monitor",
       "position": {
-        "scale": 1.14,
+        "scale": 1.08,
         "translation-in-points": [
-          8,
-          -16
+          10,
+          -12
         ]
       },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": false,
+      "specular": "inside",
       "translucency": {
         "enabled": false,
         "value": 0
@@ -561,7 +580,7 @@
           "name": "Ground Shadow",
           "opacity-specializations": [
             {
-              "value": 0.7
+              "value": 0.9
             },
             {
               "appearance": "dark",
@@ -577,17 +596,17 @@
       "lighting": "individual",
       "name": "Base",
       "position": {
-        "scale": 1.14,
+        "scale": 1.08,
         "translation-in-points": [
-          8,
-          -16
+          10,
+          -12
         ]
       },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": false,
+      "specular": "inside",
       "translucency": {
         "enabled": false,
         "value": 0
