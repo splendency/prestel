@@ -257,11 +257,11 @@
           "name": "Hot Edge",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.45
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.45
             },
             {
               "appearance": "tinted",
