@@ -114,24 +114,6 @@
         },
         {
           "glass": false,
-          "image-name": "Prompt Fringe.png",
-          "name": "Prompt Fringe",
-          "opacity-specializations": [
-            {
-              "value": 1
-            },
-            {
-              "appearance": "dark",
-              "value": 1
-            },
-            {
-              "appearance": "tinted",
-              "value": 0
-            }
-          ]
-        },
-        {
-          "glass": false,
           "image-name": "Prompt Glow.png",
           "name": "Prompt Glow",
           "opacity-specializations": [
@@ -140,11 +122,11 @@
             },
             {
               "appearance": "dark",
-              "value": 0.9
+              "value": 1
             },
             {
               "appearance": "tinted",
-              "value": 0.45
+              "value": 0.6
             }
           ]
         }
@@ -159,13 +141,6 @@
       "translucency": {
         "enabled": false,
         "value": 0
-      },
-      "position": {
-        "scale": 1.25,
-        "translation-in-points": [
-          0,
-          0
-        ]
       }
     },
     {
@@ -176,7 +151,7 @@
           "name": "Edge Light",
           "opacity-specializations": [
             {
-              "value": 0.85
+              "value": 1
             },
             {
               "appearance": "dark",
@@ -184,7 +159,7 @@
             },
             {
               "appearance": "tinted",
-              "value": 0.85
+              "value": 1
             }
           ]
         },
@@ -194,15 +169,69 @@
           "name": "Top Edge",
           "opacity-specializations": [
             {
-              "value": 0.4
+              "value": 0.8
             },
             {
               "appearance": "dark",
-              "value": 0.55
+              "value": 1
             },
             {
               "appearance": "tinted",
-              "value": 0.7
+              "value": 1
+            }
+          ]
+        },
+        {
+          "glass": false,
+          "image-name": "Light Core.png",
+          "name": "Light Core",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "glass": false,
+          "image-name": "Light Fringe.png",
+          "name": "Light Fringe",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "glass": false,
+          "image-name": "Light Mist.png",
+          "name": "Light Mist",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 1
             }
           ]
         },
@@ -212,22 +241,22 @@
           "name": "Top Reflection",
           "opacity-specializations": [
             {
-              "value": 0.6
+              "value": 1
             },
             {
               "appearance": "dark",
-              "value": 0.6
+              "value": 1
             },
             {
               "appearance": "tinted",
-              "value": 0.6
+              "value": 1
             }
           ]
         },
         {
           "glass": false,
-          "image-name": "Bottom Light.png",
-          "name": "Bottom Light",
+          "image-name": "Volume.png",
+          "name": "Volume",
           "opacity-specializations": [
             {
               "value": 1
@@ -238,7 +267,7 @@
             },
             {
               "appearance": "tinted",
-              "value": 0.55
+              "value": 1
             }
           ]
         }
