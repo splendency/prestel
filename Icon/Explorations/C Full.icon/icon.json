@@ -1,0 +1,246 @@
+{
+  "features": [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.96078,0.94118,0.90588,1.00000",
+          "srgb:0.83922,0.80392,0.74510,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.91373,0.88627,0.83922,1.00000",
+          "srgb:0.74902,0.71373,0.65490,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "tinted",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.55686,0.55686,0.55686,1.00000",
+          "srgb:0.41569,0.41569,0.41569,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Chevron.svg",
+          "name": "Chevron"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Cursor.svg",
+          "name": "Cursor"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Prompt",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.1
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.14902,0.15294,0.16863,1.00000",
+                  "srgb:0.03137,0.03137,0.03922,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.138671875
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 0.689453125
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.11765,0.12157,0.13725,1.00000",
+                  "srgb:0.01961,0.01961,0.02353,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.138671875
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 0.689453125
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.14902,0.14902,0.14902,1.00000",
+                  "srgb:0.03922,0.03922,0.03922,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.138671875
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 0.689453125
+                  }
+                }
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Screen.svg",
+          "name": "Screen"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Screen",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "specular": "outside",
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.22745,0.21569,0.20000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.16863,0.16078,0.14902,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.10980,0.10980,0.10980,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Slot.svg",
+          "name": "Slot"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.22745,0.21569,0.20000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.16863,0.16078,0.14902,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.10980,0.10980,0.10980,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Power Button.svg",
+          "name": "Power Button"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Details",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": "outside",
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
