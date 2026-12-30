@@ -7,8 +7,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.91373,0.91765,0.93333,1.00000",
-          "srgb:0.72549,0.73333,0.76863,1.00000"
+          "srgb:0.94118,0.94118,0.94902,1.00000",
+          "srgb:0.78431,0.78824,0.80784,1.00000"
         ],
         "orientation": {
           "start": {
@@ -212,6 +212,13 @@
       ],
       "lighting": "individual",
       "name": "Prompt",
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          -9
+        ]
+      },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
@@ -220,13 +227,6 @@
       "translucency": {
         "enabled": false,
         "value": 0
-      },
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          -9
-        ]
       }
     },
     {
@@ -247,6 +247,25 @@
             {
               "appearance": "tinted",
               "value": 0.8
+            }
+          ]
+        },
+        {
+          "blend-mode": "plus-lighter",
+          "glass": false,
+          "image-name": "Hot Edge.png",
+          "name": "Hot Edge",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 1
             }
           ]
         },
@@ -371,6 +390,13 @@
       ],
       "lighting": "individual",
       "name": "Screen",
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          -9
+        ]
+      },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
@@ -379,13 +405,6 @@
       "translucency": {
         "enabled": false,
         "value": 0
-      },
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          -9
-        ]
       }
     },
     {
@@ -396,11 +415,11 @@
           "name": "Case Shade",
           "opacity-specializations": [
             {
-              "value": 0.6
+              "value": 0.66
             },
             {
               "appearance": "dark",
-              "value": 0.8
+              "value": 0.82
             },
             {
               "appearance": "tinted",
@@ -474,6 +493,13 @@
       ],
       "lighting": "individual",
       "name": "Case",
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          -9
+        ]
+      },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
@@ -482,13 +508,6 @@
       "translucency": {
         "enabled": false,
         "value": 0
-      },
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          -9
-        ]
       }
     },
     {
@@ -532,6 +551,13 @@
       ],
       "lighting": "individual",
       "name": "Shadow",
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          -9
+        ]
+      },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
@@ -540,13 +566,6 @@
       "translucency": {
         "enabled": false,
         "value": 0
-      },
-      "position": {
-        "scale": 1,
-        "translation-in-points": [
-          0,
-          -9
-        ]
       }
     }
   ],
