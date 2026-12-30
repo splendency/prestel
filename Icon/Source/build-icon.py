@@ -1,7 +1,7 @@
 """Writes Icon/Prestel.icon: a two-piece computer in flat vector layers.
 
-Icon Composer adds all depth. The prompt uses the JetBrains Mono Bold outlines
-that ship in Prestel/Fonts (SIL Open Font License 1.1).
+Icon Composer adds all depth. The prompt uses the JetBrains Mono Regular
+outlines from Prestel/Fonts (SIL Open Font License 1.1), thickened and rounded.
 
 Usage: build-icon.py [output.icon] [palette]
 """
@@ -16,15 +16,15 @@ BEZEL = 52
 MONITOR = (168, 128, 688, 616)
 MONITOR_RADIUS = 120
 BASE = (MARGIN, 688, 768, 208)
-BASE_RADIUS = 56
+BASE_RADIUS = 44
 SLOT = (592, 802, 240, 36)
 SLOT_RADIUS = 14
 
 PROMPT_SCALE = 0.36
-CORNER_ROUNDING = 26
-CHEVRON = "M76 56V171L366 305Q386 314 405.5 320Q425 326 436 329Q425 331 405 337Q385 343 366 351L76 486V603L524 392V267Z"
-CURSOR = "M585 -138V-25H1065V-138Z"
-PROMPT_INK = (76, -138, 1065, 603)
+CORNER_ROUNDING = 64
+CHEVRON = "M85 65V152L395 304Q414 313 430.5 319.5Q447 326 455 328Q446 330 429 337Q412 344 395 352L85 505V595L515 380V280Z"
+CURSOR = "M610 -115V-40H1070V-115Z"
+PROMPT_INK = (85, -115, 1070, 595)
 
 
 GRAY_BODY = ("F4F4F4", "C8C8C8")
