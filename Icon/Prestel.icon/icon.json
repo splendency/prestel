@@ -183,8 +183,8 @@
         },
         {
           "glass": false,
-          "image-name": "Light Core.png",
-          "name": "Light Core",
+          "image-name": "Pool.png",
+          "name": "Pool",
           "opacity-specializations": [
             {
               "value": 1
@@ -201,8 +201,8 @@
         },
         {
           "glass": false,
-          "image-name": "Light Fringe.png",
-          "name": "Light Fringe",
+          "image-name": "Pool Glow.png",
+          "name": "Pool Glow",
           "opacity-specializations": [
             {
               "value": 1
@@ -219,8 +219,26 @@
         },
         {
           "glass": false,
-          "image-name": "Light Mist.png",
-          "name": "Light Mist",
+          "image-name": "Beam.png",
+          "name": "Beam",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "glass": false,
+          "image-name": "Beam Spill.png",
+          "name": "Beam Spill",
           "opacity-specializations": [
             {
               "value": 1
