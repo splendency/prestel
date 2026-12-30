@@ -7,8 +7,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.47059,0.92549,0.58824,1.00000",
-          "srgb:0.02353,0.58824,0.40784,1.00000"
+          "srgb:0.41961,0.89804,0.56078,1.00000",
+          "srgb:0.00784,0.54118,0.35294,1.00000"
         ],
         "orientation": {
           "start": {
@@ -213,10 +213,10 @@
       "lighting": "individual",
       "name": "Prompt",
       "position": {
-        "scale": 1.08,
+        "scale": 1.2,
         "translation-in-points": [
-          10,
-          -12
+          26,
+          -20
         ]
       },
       "shadow": {
@@ -372,14 +372,14 @@
       "lighting": "individual",
       "name": "Screen",
       "position": {
-        "scale": 1.08,
+        "scale": 1.2,
         "translation-in-points": [
-          10,
-          -12
+          26,
+          -20
         ]
       },
       "shadow": {
-        "kind": "none",
+        "kind": "neutral",
         "opacity": 0.5
       },
       "specular": "inside",
@@ -475,17 +475,17 @@
       "lighting": "individual",
       "name": "Monitor",
       "position": {
-        "scale": 1.08,
+        "scale": 1.2,
         "translation-in-points": [
-          10,
-          -12
+          26,
+          -20
         ]
       },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
@@ -580,7 +580,7 @@
           "name": "Ground Shadow",
           "opacity-specializations": [
             {
-              "value": 0.9
+              "value": 0.7
             },
             {
               "appearance": "dark",
@@ -596,17 +596,17 @@
       "lighting": "individual",
       "name": "Base",
       "position": {
-        "scale": 1.08,
+        "scale": 1.2,
         "translation-in-points": [
-          10,
-          -12
+          26,
+          -20
         ]
       },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
