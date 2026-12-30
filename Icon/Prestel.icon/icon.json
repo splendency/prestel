@@ -223,11 +223,11 @@
           "name": "Beam",
           "opacity-specializations": [
             {
-              "value": 1
+              "value": 0.94
             },
             {
               "appearance": "dark",
-              "value": 1
+              "value": 0.94
             },
             {
               "appearance": "tinted",
