@@ -3,7 +3,7 @@
 Icon Composer adds all depth. The prompt uses the JetBrains Mono Bold outlines
 that ship in Prestel/Fonts (SIL Open Font License 1.1).
 
-Usage: build-icon.py [output.icon]
+Usage: build-icon.py [output.icon] [palette]
 """
 import json
 import shutil
@@ -12,17 +12,45 @@ from pathlib import Path
 
 CANVAS = 1024
 MARGIN = 128
-BEZEL = 72
-GAP = 32
-MONITOR = (MARGIN, 132, 768, 600)
-MONITOR_RADIUS = 128
-BASE = (MARGIN, 132 + 600 + GAP, 768, 128)
-BASE_RADIUS = 52
+BEZEL = 52
+MONITOR = (168, 128, 688, 592)
+MONITOR_RADIUS = 148
+BASE = (MARGIN, 668, 768, 228)
+BASE_RADIUS = 88
+SLOT = (632, 820, 200, 28)
+SLOT_RADIUS = 11
 
-PROMPT_SCALE = 0.42
+PROMPT_SCALE = 0.36
+CORNER_ROUNDING = 26
 CHEVRON = "M76 56V171L366 305Q386 314 405.5 320Q425 326 436 329Q425 331 405 337Q385 343 366 351L76 486V603L524 392V267Z"
-CURSOR = "M540 -138V-25H1020V-138Z"
-PROMPT_INK = (76, -138, 1020, 603)
+CURSOR = "M550 -138V-25H1030V-138Z"
+PROMPT_INK = (76, -138, 1030, 603)
+
+
+GRAY_BODY = ("F4F4F4", "C8C8C8")
+WHITE = ("FFFFFF", "FFFFFF")
+SCREEN_BLACK = ("26282F", "101115")
+# Each part: default, dark, tinted; each value: top, bottom.
+PALETTES = {
+    "tangerine": {
+        "tile": (("FFFFFF", "F1F2F5"), ("36373D", "1A1B1F"), ("3A3A3A", "1E1E1E")),
+        "base": (("FF7A14", "E64F00"), ("FF7A14", "D94A00"), ("B4B4B4", "8C8C8C")),
+        "slot": (("8F3000", "8F3000"), ("7A2900", "7A2900"), ("404040", "404040")),
+        "monitor": (("FF9D33", "FF6A00"), ("FF9D33", "FF6A00"), GRAY_BODY),
+        "screen": (SCREEN_BLACK, SCREEN_BLACK, ("262626", "0E0E0E")),
+        "chevron": (WHITE, WHITE, WHITE),
+        "cursor": (("FFB870", "FFB870"), ("FFB870", "FFB870"), ("B8B8B8", "B8B8B8")),
+    },
+    "graphite": {
+        "tile": (("33353D", "1C1D22"), ("2C2D32", "151619"), ("3A3A3A", "1E1E1E")),
+        "base": (("A9ADB8", "80848F"), ("9A9EA9", "70747F"), ("B4B4B4", "8C8C8C")),
+        "slot": (("3A3C44", "3A3C44"), ("303239", "303239"), ("404040", "404040")),
+        "monitor": (("FFFFFF", "E8EBF1"), ("FFFFFF", "DFE2E8"), GRAY_BODY),
+        "screen": (("FF9D33", "FF6A00"), ("FF9D33", "FF6A00"), ("4A4A4A", "303030")),
+        "chevron": (WHITE, WHITE, WHITE),
+        "cursor": (WHITE, WHITE, ("D8D8D8", "D8D8D8")),
+    },
+}
 
 
 def rounded(box, radius):
@@ -39,7 +67,12 @@ def rounded(box, radius):
 
 
 def svg(path, transform=""):
-    attr = f' transform="{transform}"' if transform else ""
+    attr = ""
+    if transform:
+        attr = (
+            f' transform="{transform}" stroke="#ffffff" '
+            f'stroke-width="{CORNER_ROUNDING}" stroke-linejoin="round"'
+        )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{CANVAS}" height="{CANVAS}" '
         f'viewBox="0 0 {CANVAS} {CANVAS}"><path{attr} d="{path}" fill="#ffffff"/></svg>\n'
@@ -100,25 +133,21 @@ def main():
     assets = out / "Assets"
     assets.mkdir(parents=True)
     (assets / "Base.svg").write_text(svg(rounded(BASE, BASE_RADIUS)))
+    (assets / "Slot.svg").write_text(svg(rounded(SLOT, SLOT_RADIUS)))
     (assets / "Monitor.svg").write_text(svg(rounded(MONITOR, MONITOR_RADIUS)))
     (assets / "Screen.svg").write_text(svg(rounded(screen, MONITOR_RADIUS - BEZEL)))
     (assets / "Chevron.svg").write_text(svg(CHEVRON, place))
     (assets / "Cursor.svg").write_text(svg(CURSOR, place))
 
-    white = (("FFFFFF", "ECEFF4"), ("FFFFFF", "DFE2E8"), ("FFFFFF", "E0E0E0"))
-    ink = (("FFFFFF", "FFFFFF"),) * 3
-    orange = (("FF9A45", "FF8430"), ("FF9A45", "FF8430"), ("C8C8C8", "C8C8C8"))
-    glass_black = (("2A2C33", "0F1013"), ("2A2C33", "0F1013"), ("262626", "0E0E0E"))
-    tile = (("FFA23F", "FF5E1C"), ("3A3B40", "151619"), ("3A3A3A", "161616"))
-
+    palette = PALETTES[sys.argv[2] if len(sys.argv) > 2 else "tangerine"]
     icon = {
         "features": ["refractivity", "specular-location"],
-        "fill-specializations": fills(*tile),
+        "fill-specializations": fills(*palette["tile"]),
         "groups": [
-            group("Prompt", [layer("Chevron", ink, False), layer("Cursor", orange, False)], 0),
-            group("Screen", [layer("Screen", glass_black, True)], 0),
-            group("Monitor", [layer("Monitor", white, True)], 0.4),
-            group("Base", [layer("Base", white, True)], 0.3, translucency=0.35),
+            group("Prompt", [layer("Chevron", palette["chevron"], False), layer("Cursor", palette["cursor"], False)], 0),
+            group("Screen", [layer("Screen", palette["screen"], True)], 0),
+            group("Monitor", [layer("Monitor", palette["monitor"], True)], 0.5),
+            group("Base", [layer("Slot", palette["slot"], False), layer("Base", palette["base"], True)], 0.4),
         ],
         "supported-platforms": {"circles": ["watchOS"], "squares": "shared"},
     }
