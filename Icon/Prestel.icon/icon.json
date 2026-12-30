@@ -1,55 +1,248 @@
 {
-  "features" : [
-    "refractivity"
+  "features": [
+    "refractivity",
+    "specular-location"
   ],
-  "fill" : "automatic",
-  "groups" : [
+  "fill-specializations": [
     {
-      "layers" : [
-        {
-          "hidden" : false,
-          "image-name" : "PC pixelart with lcd 2.png",
-          "name" : "PC pixelart with lcd 2",
-          "position" : {
-            "scale" : 0.93,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        },
-        {
-          "hidden" : true,
-          "image-name" : "Image 2.png",
-          "name" : "Image 2",
-          "position" : {
-            "scale" : 0.86,
-            "translation-in-points" : [
-              -10.344834919512778,
-              -27.220000000000027
-            ]
-          }
-        }
-      ],
-      "refractivity" : {
-        "depth" : 0,
-        "enabled" : true,
-        "strength" : 1
-      },
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.6
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
+      "value": {
+        "linear-gradient": [
+          "gray:1.00000,1.00000",
+          "gray:0.92500,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "gray:0.19200,1.00000",
+          "gray:0.07800,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "tinted",
+      "value": {
+        "linear-gradient": [
+          "gray:0.19200,1.00000",
+          "gray:0.07800,1.00000"
+        ]
       }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "gray:1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "gray:1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "gray:1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Chevron.svg",
+          "name": "Chevron"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "gray:1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "gray:1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "gray:1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Cursor.svg",
+          "name": "Cursor"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Prompt",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "Monitor.png",
+          "name": "Monitor"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Monitor",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.6
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.19608,0.20392,0.23529,1.00000",
+                  "srgb:0.04706,0.05098,0.06667,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.24
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 0.57
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.19608,0.20392,0.23529,1.00000",
+                  "srgb:0.04706,0.05098,0.06667,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.24
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 0.57
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "gray:0.20000,1.00000",
+                  "gray:0.05000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.24
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 0.57
+                  }
+                }
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "Screen.svg",
+          "name": "Screen"
+        },
+        {
+          "glass": false,
+          "image-name": "Screen Frame.png",
+          "name": "Screen Frame"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Screen",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "Power Button.png",
+          "name": "Power Button"
+        },
+        {
+          "glass": false,
+          "image-name": "Base.png",
+          "name": "Base"
+        },
+        {
+          "glass": false,
+          "image-name": "Drive Slot.png",
+          "name": "Drive Slot"
+        },
+        {
+          "glass": false,
+          "image-name": "Neck.png",
+          "name": "Neck"
+        },
+        {
+          "glass": false,
+          "image-name": "Feet.png",
+          "name": "Feet"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Base",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
       "watchOS"
     ],
-    "squares" : "shared"
+    "squares": "shared"
   }
 }
