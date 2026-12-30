@@ -26,8 +26,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.19216,0.19216,0.20000,1.00000",
-          "srgb:0.07059,0.07059,0.07843,1.00000"
+          "srgb:0.23500,0.23500,0.25000,1.00000",
+          "srgb:0.12500,0.12500,0.13700,1.00000"
         ],
         "orientation": {
           "start": {
@@ -356,7 +356,7 @@
         "kind": "neutral",
         "opacity": 0.3
       },
-      "specular": false,
+      "specular": "inside",
       "translucency": {
         "enabled": false,
         "value": 0
