@@ -7,8 +7,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:1.00000,1.00000,1.00000,1.00000",
-          "srgb:0.87843,0.88627,0.91765,1.00000"
+          "srgb:0.65098,0.92549,0.69020,1.00000",
+          "srgb:0.10980,0.61176,0.46275,1.00000"
         ],
         "orientation": {
           "start": {
@@ -213,10 +213,10 @@
       "lighting": "individual",
       "name": "Prompt",
       "position": {
-        "scale": 1.05,
+        "scale": 1.14,
         "translation-in-points": [
-          0,
-          4
+          8,
+          -16
         ]
       },
       "shadow": {
@@ -353,10 +353,10 @@
       "lighting": "individual",
       "name": "Screen",
       "position": {
-        "scale": 1.05,
+        "scale": 1.14,
         "translation-in-points": [
-          0,
-          4
+          8,
+          -16
         ]
       },
       "shadow": {
@@ -456,17 +456,17 @@
       "lighting": "individual",
       "name": "Monitor",
       "position": {
-        "scale": 1.05,
+        "scale": 1.14,
         "translation-in-points": [
-          0,
-          4
+          8,
+          -16
         ]
       },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
@@ -561,7 +561,7 @@
           "name": "Ground Shadow",
           "opacity-specializations": [
             {
-              "value": 0.9
+              "value": 0.7
             },
             {
               "appearance": "dark",
@@ -577,17 +577,17 @@
       "lighting": "individual",
       "name": "Base",
       "position": {
-        "scale": 1.05,
+        "scale": 1.14,
         "translation-in-points": [
-          0,
-          4
+          8,
+          -16
         ]
       },
       "shadow": {
         "kind": "none",
         "opacity": 0.5
       },
-      "specular": "inside",
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0
